@@ -150,3 +150,5 @@ Use the all content that is already there on the website and implement the chang
 ### Email Update in Resume Generator (May 6, 2026)
 - **Issue**: User requested to update the email address from `yvardhan_be21@thapar.edu` to `yashvardhan7749@gmail.com` in the Resume Generator section.
 - **Resolution**: Updated `src\components\ResumeGeneratorModal.jsx` to reflect the new email address in both the `mailto` link and the display text within the generated PDF document.
+- **Deployment**: Pushed the changes to GitHub `origin main` for production synchronization.
+

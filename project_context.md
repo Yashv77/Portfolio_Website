@@ -146,3 +146,7 @@ Use the all content that is already there on the website and implement the chang
 - **Minimalist Interaction**: Removed all visible mode indicators, toggle buttons, and hints. The interface is now completely clean, relying on intuitive gestures.
 - **Mouse Drag Support**: Engineered a custom mouse-dragging scroll logic for PC users. Users can now click and drag the entire page horizontally to "peel" back one world and reveal the other.
 - **Gesture-Driven Sync**: Native trackpad swipes and Shift + Mouse Wheel interactions remain supported, ensuring a seamless experience across all input devices without any persistent UI overlays.
+
+### Email Update in Resume Generator (May 6, 2026)
+- **Issue**: User requested to update the email address from `yvardhan_be21@thapar.edu` to `yashvardhan7749@gmail.com` in the Resume Generator section.
+- **Resolution**: Updated `src\components\ResumeGeneratorModal.jsx` to reflect the new email address in both the `mailto` link and the display text within the generated PDF document.

@@ -14,19 +14,25 @@ export default function About() {
 
   return (
     <motion.div
-      initial={{ opacity: 0.3, scale: 0.9, filter: 'blur(8px)' }}
-      whileInView={{ opacity: 1, scale: 1, filter: 'blur(0px)' }}
-      viewport={{ amount: 0.5 }}
-      transition={{ duration: 0.6, ease: "easeOut" }}
-      className="snap-center w-full min-h-[100svh] flex flex-col justify-center py-12 px-6"
+      initial={{ opacity: 0.25, scale: 0.96 }}
+      whileInView={{ opacity: 1, scale: 1 }}
+      viewport={{ amount: 0.35 }}
+      transition={{ duration: 0.35, ease: 'easeOut' }}
+      className="snap-card w-full flex flex-col justify-center items-center py-4 sm:py-8 lg:py-12 px-2 sm:px-6 will-change-transform"
     >
-      <div className={`max-w-xl w-full p-8 rounded-3xl transition-all ${isPro ? 'bg-slate-50 border border-slate-200 text-slate-800 hover:shadow-xl' : 'bg-black border border-stone-800 text-stone-300 hover:border-stone-700 hover:shadow-[0_0_30px_rgba(255,255,255,0.02)]'}`}>
-        <EditableText 
-          value={aboutData[mode]} 
-          onChange={handleUpdate} 
+      <div
+        className={`max-w-xl w-full p-5 sm:p-8 rounded-2xl sm:rounded-3xl transition-shadow ${
+          isPro
+            ? 'bg-white sm:bg-slate-50 border border-slate-200 text-slate-800 hover:shadow-xl'
+            : 'bg-black border border-stone-800 text-stone-300 hover:border-stone-700'
+        }`}
+      >
+        <EditableText
+          value={aboutData[mode]}
+          onChange={handleUpdate}
           multiline={true}
           elementType="p"
-          className="text-base md:text-lg leading-relaxed whitespace-pre-wrap block"
+          className="text-sm sm:text-base md:text-lg leading-relaxed whitespace-pre-wrap block"
         />
       </div>
     </motion.div>

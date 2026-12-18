@@ -57,7 +57,7 @@ const ResumeDocument = ({ data }) => {
             <Text style={styles.headerRight}>+91-8102330119</Text>
             <Text style={styles.headerRight}>TIET Campus, Patiala 147004</Text>
             <Link src="mailto:yashvardhan7749@gmail.com" style={[styles.headerRight, styles.link]}>yashvardhan7749@gmail.com</Link>
-            <Link src="https://yash-vardhan-portfolio-website.netlify.app/" style={[styles.headerRight, styles.link]}>yash-vardhan-portfolio-website.netlify.app/</Link>
+            <Link src="https://yashv.space" style={[styles.headerRight, styles.link]}>yashv.space</Link>
           </View>
         </View>
 

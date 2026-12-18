@@ -1,9 +1,10 @@
-import { motion, useScroll, useTransform } from 'framer-motion'
+import { motion, useScroll } from 'framer-motion'
 import { Mail, Linkedin, Github, Twitter, Briefcase, Paintbrush } from 'lucide-react'
 import { useStore } from '../store/useStore'
-import { useState, useEffect, useRef } from 'react'
-import { supabase } from '../utils/supabase'
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { logoutAdmin } from '../utils/api'
 import { ModeProvider } from '../context/ModeContext'
+import LiquidBackground from '../components/LiquidBackground'
 import About from './About'
 import Experience from './Experience'
 import Projects from './Projects'
@@ -13,6 +14,7 @@ import Softwares from './Softwares'
 import Extracurricular from './Extracurricular'
 import Blog from './Blog'
 import ResumeGeneratorModal from '../components/ResumeGeneratorModal'
+import LlmJsonModal from '../components/LlmJsonModal'
 
 const UpworkIcon = (props) => (
   <svg {...props} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
@@ -20,161 +22,359 @@ const UpworkIcon = (props) => (
   </svg>
 )
 
-const PortfolioSlide = ({ slideMode, activeSection, setActiveSection }) => {
+const SECTIONS = [
+  'about',
+  'education',
+  'experience',
+  'academic-projects',
+  'personal-projects',
+  'extracurricular',
+  'skills',
+  'softwares',
+  'blog',
+]
+
+function getDesktopLabel(section, isPro) {
+  if (isPro) {
+    if (section === 'academic-projects') return 'academic projects'
+    if (section === 'personal-projects') return 'personal projects'
+    return section
+  }
+  switch (section) {
+    case 'about': return 'the lore'
+    case 'education': return 'place where I supposedly learned things'
+    case 'experience': return 'things I did to make a career'
+    case 'academic-projects': return 'things I did for resume'
+    case 'personal-projects': return 'things I did for me'
+    case 'extracurricular': return 'life beyond textbooks'
+    case 'skills': return 'superpowers I have'
+    case 'softwares': return 'tools I somewhat know'
+    case 'blog': return 'my ramblings'
+    default: return section
+  }
+}
+
+function getMobileShortLabel(section, isPro) {
+  if (isPro) {
+    switch (section) {
+      case 'about': return 'About'
+      case 'education': return 'Education'
+      case 'experience': return 'Experience'
+      case 'academic-projects': return 'Academic'
+      case 'personal-projects': return 'Projects'
+      case 'extracurricular': return 'Activities'
+      case 'skills': return 'Skills'
+      case 'softwares': return 'Tools'
+      case 'blog': return 'Blog'
+      default: return section
+    }
+  }
+  switch (section) {
+    case 'about': return 'Lore'
+    case 'education': return 'School'
+    case 'experience': return 'Career'
+    case 'academic-projects': return 'For Resume'
+    case 'personal-projects': return 'For Me'
+    case 'extracurricular': return 'Beyond'
+    case 'skills': return 'Powers'
+    case 'softwares': return 'Tools'
+    case 'blog': return 'Rants'
+    default: return section
+  }
+}
+
+const SOCIAL_LINKS = [
+  { icon: Mail, href: 'mailto:yashvardhan7749@gmail.com', label: 'Email' },
+  { icon: Linkedin, href: 'https://www.linkedin.com/in/yash-vardhan-111904186/', label: 'LinkedIn' },
+  { icon: Github, href: 'https://github.com/Yashv77', label: 'GitHub' },
+  { icon: Twitter, href: 'https://x.com/yashv_7', label: 'X' },
+  { icon: UpworkIcon, href: 'https://www.upwork.com/freelancers/~01f6c24c7b6fc85c66', label: 'Upwork' },
+]
+
+// eslint-disable-next-line react/prop-types
+const PortfolioSlide = ({ slideMode, activeSection, setActiveSection, onSwitchSlide }) => {
   const isPro = slideMode === 'professional'
   const { academicProjectsData, personalProjectsData } = useStore()
+  const mainRef = useRef(null)
+  const mobileNavRef = useRef(null)
 
+  // Keep --pane-h synced to the exact available scrollport height so every .snap-card centers dead-on
   useEffect(() => {
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          setActiveSection(entry.target.id)
-        }
-      })
-    }, {
-      root: document.getElementById(`content-${slideMode}`),
-      rootMargin: "-40% 0px -50% 0px"
-    })
+    const el = mainRef.current
+    if (!el) return
 
-    const sections = document.querySelectorAll(`#content-${slideMode} section[id]`)
-    sections.forEach((section) => observer.observe(section))
-
-    return () => {
-      sections.forEach((section) => observer.unobserve(section))
+    const syncHeight = () => {
+      if (el.clientHeight > 0) {
+        el.style.setProperty('--pane-h', `${el.clientHeight}px`)
+      }
     }
+    syncHeight()
+
+    const ro = new ResizeObserver(syncHeight)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // Track active section within this slide's scroll container
+  useEffect(() => {
+    const rootEl = mainRef.current
+    if (!rootEl) return
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const sec = entry.target.getAttribute('data-section')
+            if (sec) setActiveSection(sec)
+          }
+        })
+      },
+      {
+        root: rootEl,
+        rootMargin: '-40% 0px -50% 0px',
+      }
+    )
+
+    const sections = rootEl.querySelectorAll('section[data-section]')
+    sections.forEach((section) => observer.observe(section))
+    return () => observer.disconnect()
   }, [slideMode, setActiveSection])
+
+  // Auto-keep active pill visible inside mobile horizontal nav bar
+  useEffect(() => {
+    const navEl = mobileNavRef.current
+    if (!navEl) return
+    const activeBtn = navEl.querySelector(`[data-pill="${activeSection}"]`)
+    if (activeBtn) {
+      const targetLeft = activeBtn.offsetLeft - navEl.clientWidth / 2 + activeBtn.clientWidth / 2
+      navEl.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' })
+    }
+  }, [activeSection])
+
+  const scrollToSection = useCallback((sectionKey) => {
+    const rootEl = mainRef.current
+    if (!rootEl) return
+    const target = rootEl.querySelector(`section[data-section="${sectionKey}"]`)
+    if (target) {
+      rootEl.scrollTo({ top: target.offsetTop, behavior: 'smooth' })
+    }
+  }, [])
 
   return (
     <ModeProvider mode={slideMode}>
-      <div className="w-full max-w-screen-xl px-6 font-sans md:px-12 lg:px-24 h-full relative z-10 mx-auto">
-        <div className="lg:flex lg:justify-between lg:gap-12 h-full">
-          {/* STATIC LEFT SIDE */}
-          <header className="lg:sticky lg:top-0 lg:flex lg:w-1/2 lg:flex-col lg:justify-start h-[30vh] lg:h-full overflow-y-auto hide-scrollbar relative">
-            <div className="flex flex-col my-auto py-12 lg:py-24 w-full">
-              <div className="flex flex-col gap-2 relative z-20">
-                <motion.h1 
-                  className="text-4xl font-bold tracking-tight text-slate-900 dark:text-stone-200 sm:text-5xl lg:text-6xl xl:text-7xl"
-                >
-                  Yash Vardhan
-                </motion.h1>
-                <motion.h2 
-                  className="mt-3 text-base font-medium tracking-tight text-slate-900 dark:text-stone-400 sm:text-lg lg:text-xl"
-                >
-                  {isPro ? "Mechanical Engineer | Minor in CSE" : "Professional Builder"}
-                </motion.h2>
-                <motion.p 
-                  className="mt-4 max-w-sm leading-relaxed text-slate-600 dark:text-stone-500"
-                >
-                  {isPro 
-                    ? "Mechanical Engineering student combining engineering expertise with modern tech skills."
-                    : "I build things. Sometimes they fly, sometimes they hover, and occasionally they are just centered divs."}
-                </motion.p>
+      <div className="w-full max-w-screen-xl px-4 sm:px-6 font-sans md:px-10 lg:px-20 xl:px-24 h-full relative z-10 mx-auto">
+        <div className="flex flex-col lg:flex-row lg:justify-between lg:gap-12 h-full">
+          {/* HEADER: Compact fixed-size top bar on Mobile/Tablet; Sticky left column on Desktop */}
+          <header className="shrink-0 pt-3.5 pb-2 sm:pt-4 sm:pb-2.5 border-b border-slate-200/70 dark:border-stone-800/80 lg:border-b-0 lg:pt-0 lg:pb-0 lg:sticky lg:top-0 lg:flex lg:w-5/12 xl:w-1/2 lg:flex-col lg:justify-start lg:h-full lg:overflow-y-auto hide-scrollbar relative">
+            {/* MOBILE & TABLET COMPACT HEADER (< lg) */}
+            <div className="lg:hidden flex flex-col gap-2">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-stone-100 leading-tight truncate">
+                    Yash Vardhan
+                  </h1>
+                  <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-stone-400 truncate mt-0.5">
+                    {isPro ? 'Mechanical Engineer | Minor in CSE' : 'Professional Builder'}
+                  </p>
+                </div>
 
-                {/* NAVIGATION */}
-                <nav className="nav hidden lg:block mt-16">
-                  <ul className="w-max space-y-4">
-                    {['about', 'education', 'experience', 'academic-projects', 'personal-projects', 'extracurricular', 'skills', 'softwares', 'blog'].map((section, idx) => {
-                      const isActive = activeSection === section;
-                      
-                      let navLabel = section;
-                      if (isPro) {
-                        if (section === 'academic-projects') navLabel = 'academic projects';
-                        if (section === 'personal-projects') navLabel = 'personal projects';
-                      } else {
-                        if (section === 'about') navLabel = 'the lore';
-                        else if (section === 'education') navLabel = 'place where I supposedly learned things';
-                        else if (section === 'experience') navLabel = 'things I did to make a career';
-                        else if (section === 'academic-projects') navLabel = 'things I did for resume';
-                        else if (section === 'personal-projects') navLabel = 'things I did for me';
-                        else if (section === 'extracurricular') navLabel = 'life beyond textbooks';
-                        else if (section === 'skills') navLabel = 'superpowers I have';
-                        else if (section === 'softwares') navLabel = 'tools I somewhat know';
-                        else if (section === 'blog') navLabel = 'my ramblings';
-                      }
+                {/* Mode Switch Pill + Compact Socials */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onSwitchSlide(isPro ? 'creative' : 'professional')}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition active:scale-95 ${
+                      isPro
+                        ? 'bg-white/90 border-slate-200 text-slate-700 shadow-sm'
+                        : 'bg-stone-900/90 border-stone-700 text-stone-200 shadow-sm'
+                    }`}
+                    title={`Switch to ${isPro ? 'Creative' : 'Professional'} Mode`}
+                  >
+                    {isPro ? (
+                      <>
+                        <Paintbrush className="w-3.5 h-3.5 text-blue-600" />
+                        <span>Creative</span>
+                      </>
+                    ) : (
+                      <>
+                        <Briefcase className="w-3.5 h-3.5 text-stone-300" />
+                        <span>Pro</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Mobile Socials + Section Quick-Jump Strip */}
+              <div className="flex items-center justify-between gap-3">
+                <div
+                  ref={mobileNavRef}
+                  className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar py-0.5 flex-1 min-w-0"
+                >
+                  {SECTIONS.map((sec) => {
+                    const isActive = activeSection === sec
+                    return (
+                      <button
+                        key={sec}
+                        type="button"
+                        data-pill={sec}
+                        onClick={() => scrollToSection(sec)}
+                        className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition ${
+                          isActive
+                            ? isPro
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-stone-200 text-stone-950'
+                            : isPro
+                              ? 'bg-slate-200/70 text-slate-600 hover:bg-slate-300/70'
+                              : 'bg-stone-900 text-stone-400 border border-stone-800'
+                        }`}
+                      >
+                        {getMobileShortLabel(sec, isPro)}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <ul className="hidden sm:flex items-center gap-3 shrink-0 pl-1">
+                  {SOCIAL_LINKS.map((social, idx) => (
+                    <li key={idx}>
+                      <a
+                        href={social.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={social.label}
+                        className="block text-slate-500 dark:text-stone-400 hover:text-slate-900 dark:hover:text-stone-200 transition-colors"
+                      >
+                        <social.icon className="w-4 h-4" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {/* DESKTOP STICKY LEFT PANEL (lg+) */}
+            <div className="hidden lg:flex flex-col my-auto py-16 w-full">
+              <div className="flex flex-col gap-2 relative z-20">
+                <h1 className="text-4xl font-bold tracking-tight text-slate-900 dark:text-stone-200 sm:text-5xl lg:text-6xl xl:text-7xl">
+                  Yash Vardhan
+                </h1>
+                <h2 className="mt-3 text-base font-medium tracking-tight text-slate-900 dark:text-stone-400 sm:text-lg lg:text-xl">
+                  {isPro ? 'Mechanical Engineer | Minor in CSE' : 'Professional Builder'}
+                </h2>
+                <p className="mt-4 max-w-sm leading-relaxed text-slate-600 dark:text-stone-500">
+                  {isPro
+                    ? 'Mechanical Engineering student combining engineering expertise with modern tech skills.'
+                    : 'I build things. Sometimes they fly, sometimes they hover, and occasionally they are just centered divs.'}
+                </p>
+
+                {/* DESKTOP NAVIGATION */}
+                <nav className="nav mt-14">
+                  <ul className="w-max space-y-3.5">
+                    {SECTIONS.map((section) => {
+                      const isActive = activeSection === section
+                      const navLabel = getDesktopLabel(section, isPro)
                       return (
-                        <motion.li key={section}>
-                          <a className={`group flex items-center py-2 relative transition-all ${isActive ? 'opacity-100' : 'opacity-50 hover:opacity-100'}`} href={`#${section}`}>
-                            <span className={`nav-indicator mr-4 h-px transition-all group-hover:w-16 group-hover:bg-slate-900 dark:group-hover:bg-stone-300 ${isActive ? 'w-16 bg-slate-900 dark:bg-stone-300' : 'w-8 bg-slate-400 dark:bg-stone-700'}`}></span>
-                            <span className={`nav-text text-sm md:text-base font-bold uppercase tracking-widest transition-colors group-hover:text-slate-900 dark:group-hover:text-stone-300 ${isActive ? 'text-slate-900 dark:text-stone-300' : 'text-slate-500 dark:text-stone-500'}`}>
+                        <li key={section}>
+                          <button
+                            type="button"
+                            onClick={() => scrollToSection(section)}
+                            className={`group flex items-center py-1.5 relative transition-opacity text-left ${
+                              isActive ? 'opacity-100' : 'opacity-50 hover:opacity-100'
+                            }`}
+                          >
+                            <span
+                              className={`nav-indicator mr-4 h-px transition-all group-hover:w-16 group-hover:bg-slate-900 dark:group-hover:bg-stone-300 ${
+                                isActive
+                                  ? 'w-16 bg-slate-900 dark:bg-stone-300'
+                                  : 'w-8 bg-slate-400 dark:bg-stone-700'
+                              }`}
+                            />
+                            <span
+                              className={`nav-text text-sm md:text-base font-bold uppercase tracking-widest transition-colors group-hover:text-slate-900 dark:group-hover:text-stone-300 ${
+                                isActive
+                                  ? 'text-slate-900 dark:text-stone-300'
+                                  : 'text-slate-500 dark:text-stone-500'
+                              }`}
+                            >
                               {navLabel}
                             </span>
-                          </a>
-                        </motion.li>
+                          </button>
+                        </li>
                       )
                     })}
                   </ul>
                 </nav>
               </div>
 
-              {/* SOCIAL ICONS */}
-              <motion.ul className="mt-12 mb-24 flex items-center gap-5 relative z-20">
-                {[
-                  { icon: Mail, href: "mailto:yashvardhan7749@gmail.com" },
-                  { icon: Linkedin, href: "https://www.linkedin.com/in/yash-vardhan-111904186/" },
-                  { icon: Github, href: "https://github.com/Yashv77" },
-                  { icon: Twitter, href: "https://x.com/yashv_7" },
-                  { icon: UpworkIcon, href: "https://www.upwork.com/freelancers/~01f6c24c7b6fc85c66" },
-                ].map((social, idx) => (
+              {/* DESKTOP SOCIAL ICONS */}
+              <ul className="mt-12 flex items-center gap-5 relative z-20">
+                {SOCIAL_LINKS.map((social, idx) => (
                   <li key={idx} className="shrink-0">
-                    <a 
-                      href={social.href} 
-                      target="_blank" 
+                    <a
+                      href={social.href}
+                      target="_blank"
                       rel="noreferrer"
+                      aria-label={social.label}
                       className="block hover:text-slate-900 dark:hover:text-stone-200 text-slate-500 dark:text-stone-500 transition-colors"
                     >
                       <social.icon className="w-6 h-6" />
                     </a>
                   </li>
                 ))}
-              </motion.ul>
+              </ul>
             </div>
           </header>
 
-          {/* RIGHT SIDE SCROLLING CONTENT WITH SNAP */}
-          <main id={`content-${slideMode}`} style={{ WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 5%, black 95%, transparent)', maskImage: 'linear-gradient(to bottom, transparent, black 5%, black 95%, transparent)' }} className="lg:w-1/2 h-[70vh] lg:h-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory scroll-smooth hide-scrollbar pb-12 lg:pb-0 relative z-20">
-            <section id="about" className="w-full">
+          {/* SCROLLING SNAP PANE: Fills exact remaining available space (flex-1) on Phone/Tablet; full height on Desktop */}
+          <main
+            ref={mainRef}
+            id={`content-${slideMode}`}
+            className="flex-1 min-h-0 w-full lg:w-7/12 xl:w-1/2 lg:h-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory overscroll-y-contain hide-scrollbar relative z-20"
+          >
+            <section id={`${slideMode}-about`} data-section="about" className="w-full">
               <About />
             </section>
-            
-            <section id="education" className="w-full">
+
+            <section id={`${slideMode}-education`} data-section="education" className="w-full">
               <Education />
             </section>
 
-            <section id="experience" className="w-full">
+            <section id={`${slideMode}-experience`} data-section="experience" className="w-full">
               <Experience />
             </section>
-            
-            <section id="academic-projects" className="w-full">
-              <Projects 
-                title={isPro ? "Academic Projects" : "Things I did for resume"} 
-                data={academicProjectsData} 
+
+            <section id={`${slideMode}-academic-projects`} data-section="academic-projects" className="w-full">
+              <Projects
+                title={isPro ? 'Academic Projects' : 'Things I did for resume'}
+                data={academicProjectsData}
                 mode={slideMode}
                 storeField="academicProjectsData"
               />
             </section>
 
-            <section id="personal-projects" className="w-full">
-              <Projects 
-                title={isPro ? "Personal Projects" : "Things I did for me"} 
-                data={personalProjectsData} 
+            <section id={`${slideMode}-personal-projects`} data-section="personal-projects" className="w-full">
+              <Projects
+                title={isPro ? 'Personal Projects' : 'Things I did for me'}
+                data={personalProjectsData}
                 mode={slideMode}
                 storeField="personalProjectsData"
               />
             </section>
 
-            <section id="extracurricular" className="w-full">
+            <section id={`${slideMode}-extracurricular`} data-section="extracurricular" className="w-full">
               <Extracurricular />
             </section>
 
-            <section id="skills" className="w-full">
+            <section id={`${slideMode}-skills`} data-section="skills" className="w-full">
               <Skills />
             </section>
 
-            <section id="softwares" className="w-full">
+            <section id={`${slideMode}-softwares`} data-section="softwares" className="w-full">
               <Softwares />
             </section>
 
-            <section id="blog" className="w-full">
+            <section id={`${slideMode}-blog`} data-section="blog" className="w-full">
               <Blog />
             </section>
           </main>
@@ -185,167 +385,187 @@ const PortfolioSlide = ({ slideMode, activeSection, setActiveSection }) => {
 }
 
 export default function Portfolio() {
-  const { mode, setMode, fetchSupabaseData, isAdmin, isSaving, saveSuccess, saveSupabaseData } = useStore()
-  const isPro = mode === 'professional'
+  const { mode, setMode, fetchSupabaseData, isAdmin, isSaving, saveSuccess, saveError, saveSupabaseData } = useStore()
   const [activeSectionPro, setActiveSectionPro] = useState('about')
   const [activeSectionCreative, setActiveSectionCreative] = useState('about')
   const [showResumeModal, setShowResumeModal] = useState(false)
+  const [showLlmModal, setShowLlmModal] = useState(false)
   const horizontalScrollRef = useRef(null)
-  
-  // Drag state
-  const isDragging = useRef(false)
-  const startX = useRef(0)
-  const scrollLeft = useRef(0)
+
+  // Desktop mouse-only horizontal drag state (never interferes with touch or vertical clicks)
+  const dragState = useRef({ down: false, active: false, startX: 0, startY: 0, scrollLeft: 0 })
 
   const { scrollXProgress } = useScroll({
-    container: horizontalScrollRef
+    container: horizontalScrollRef,
   })
 
-  // Smoothly interpolate background properties based on horizontal scroll
-  const bgColor = useTransform(
-    scrollXProgress,
-    [0, 1],
-    ["#f0f2f5", "#070708"]
-  )
-
-  const blob1Color = useTransform(scrollXProgress, [0, 1], ["rgba(203, 213, 225, 0.6)", "rgba(38, 38, 38, 0.8)"])
-  const blob2Color = useTransform(scrollXProgress, [0, 1], ["rgba(231, 229, 228, 0.5)", "rgba(41, 37, 36, 0.8)"])
-  const blob3Color = useTransform(scrollXProgress, [0, 1], ["rgba(209, 213, 219, 0.5)", "rgba(39, 39, 42, 0.7)"])
-
   useEffect(() => {
-    fetchSupabaseData();
+    fetchSupabaseData()
+  }, [fetchSupabaseData])
+
+  const switchSlide = useCallback((targetMode) => {
+    const el = horizontalScrollRef.current
+    if (!el) return
+    const targetLeft = targetMode === 'creative' ? el.clientWidth : 0
+    el.scrollTo({ left: targetLeft, behavior: 'smooth' })
   }, [])
 
   const handleHorizontalScroll = (e) => {
-    const sLeft = e.target.scrollLeft;
-    const width = e.target.offsetWidth;
+    const sLeft = e.currentTarget.scrollLeft
+    const width = e.currentTarget.offsetWidth
+    if (width <= 0) return
     if (sLeft < width / 2) {
-      if (mode !== 'professional') setMode('professional');
+      if (mode !== 'professional') setMode('professional')
     } else {
-      if (mode !== 'creative') setMode('creative');
+      if (mode !== 'creative') setMode('creative')
     }
   }
 
-  // Mouse drag handlers
   const onMouseDown = (e) => {
-    isDragging.current = true;
-    startX.current = e.pageX - horizontalScrollRef.current.offsetLeft;
-    scrollLeft.current = horizontalScrollRef.current.scrollLeft;
-    horizontalScrollRef.current.style.scrollBehavior = 'auto'; // Disable snapping/smooth during drag
-    horizontalScrollRef.current.style.cursor = 'grabbing';
-  }
-
-  const onMouseLeave = () => {
-    isDragging.current = false;
-    if (horizontalScrollRef.current) {
-      horizontalScrollRef.current.style.scrollBehavior = 'smooth';
-      horizontalScrollRef.current.style.cursor = 'default';
+    if (e.button !== 0) return
+    if (e.target.closest('button, a, input, textarea, label, [contenteditable="true"]')) return
+    const el = horizontalScrollRef.current
+    if (!el) return
+    dragState.current = {
+      down: true,
+      active: false,
+      startX: e.pageX,
+      startY: e.pageY,
+      scrollLeft: el.scrollLeft,
     }
   }
 
-  const onMouseUp = () => {
-    isDragging.current = false;
-    if (horizontalScrollRef.current) {
-      horizontalScrollRef.current.style.scrollBehavior = 'smooth';
-      horizontalScrollRef.current.style.cursor = 'default';
+  const endMouseDrag = () => {
+    if (!dragState.current.down) return
+    const wasActive = dragState.current.active
+    dragState.current.down = false
+    dragState.current.active = false
+    const el = horizontalScrollRef.current
+    if (el && wasActive) {
+      el.style.cursor = ''
+      // Snap cleanly to nearest slide after desktop mouse drag release
+      const targetLeft = el.scrollLeft >= el.clientWidth / 2 ? el.clientWidth : 0
+      el.scrollTo({ left: targetLeft, behavior: 'smooth' })
     }
   }
 
   const onMouseMove = (e) => {
-    if (!isDragging.current) return;
-    e.preventDefault();
-    const x = e.pageX - horizontalScrollRef.current.offsetLeft;
-    const walk = (x - startX.current) * 2; // Scroll speed multiplier
-    horizontalScrollRef.current.scrollLeft = scrollLeft.current - walk;
+    const st = dragState.current
+    if (!st.down) return
+    const dx = e.pageX - st.startX
+    const dy = e.pageY - st.startY
+
+    if (!st.active) {
+      if (Math.abs(dx) < 10) return
+      if (Math.abs(dy) > Math.abs(dx)) {
+        // User is gesturing vertically — cancel horizontal drag cleanly
+        st.down = false
+        return
+      }
+      st.active = true
+      if (horizontalScrollRef.current) {
+        horizontalScrollRef.current.style.cursor = 'grabbing'
+      }
+    }
+
+    e.preventDefault()
+    if (horizontalScrollRef.current) {
+      horizontalScrollRef.current.scrollLeft = st.scrollLeft - dx * 1.5
+    }
   }
 
   return (
-    <div className="relative h-screen w-full overflow-hidden">
-      
-      {/* DYNAMIC BACKGROUND */}
-      <motion.div 
-        style={{ backgroundColor: bgColor }}
-        className="fixed inset-0 z-[-1] pointer-events-none w-full h-full transition-colors duration-300 ease-in-out overflow-hidden"
-      >
-        <div className="absolute inset-0 pointer-events-none z-10"
-          style={{
-            background: isPro 
-              ? 'radial-gradient(ellipse_at_center, transparent 0%, rgba(240,242,245,0.95) 80%)'
-              : 'radial-gradient(ellipse_at_center, transparent 0%, rgba(7,7,8,1) 85%)'
-          }}
-        ></div>
-
-        <motion.div 
-          style={{ backgroundColor: blob1Color }}
-          className="absolute -top-[30%] -left-[20%] w-[80vw] h-[80vw] mix-blend-multiply dark:mix-blend-screen pointer-events-none blur-[120px] animate-liquid"
-        ></motion.div>
-        <motion.div 
-          style={{ backgroundColor: blob2Color }}
-          className="absolute -bottom-[30%] -right-[20%] w-[90vw] h-[90vw] mix-blend-multiply dark:mix-blend-screen pointer-events-none blur-[140px] animate-liquid-fast animation-delay-2000"
-        ></motion.div>
-        <motion.div 
-          style={{ backgroundColor: blob3Color }}
-          className="absolute top-[10%] left-[20%] w-[70vw] h-[70vw] mix-blend-multiply dark:mix-blend-screen pointer-events-none blur-[130px] animate-liquid animation-delay-4000"
-        ></motion.div>
-      </motion.div>
+    <div className="relative h-dvh-screen w-full overflow-hidden">
+      {/* GPU-COMPOSITED LIQUID SILK BACKGROUND */}
+      <LiquidBackground darkOpacity={scrollXProgress} />
 
       {/* HORIZONTAL SNAP CONTAINER */}
-      <div 
+      <div
         ref={horizontalScrollRef}
         onScroll={handleHorizontalScroll}
         onMouseDown={onMouseDown}
-        onMouseLeave={onMouseLeave}
-        onMouseUp={onMouseUp}
+        onMouseLeave={endMouseDrag}
+        onMouseUp={endMouseDrag}
         onMouseMove={onMouseMove}
-        className="h-screen w-full overflow-x-auto snap-x snap-mandatory flex scroll-smooth hide-scrollbar relative z-10 select-none cursor-grab active:cursor-grabbing"
+        className="h-full w-full overflow-x-auto overflow-y-hidden snap-x snap-mandatory overscroll-x-contain flex hide-scrollbar relative z-10"
       >
         {/* PROFESSIONAL SLIDE */}
-        <div className="min-w-full h-full snap-center relative">
-          <PortfolioSlide slideMode="professional" activeSection={activeSectionPro} setActiveSection={setActiveSectionPro} />
+        <div className="min-w-full h-full snap-center snap-always relative">
+          <PortfolioSlide
+            slideMode="professional"
+            activeSection={activeSectionPro}
+            setActiveSection={setActiveSectionPro}
+            onSwitchSlide={switchSlide}
+          />
         </div>
 
         {/* CREATIVE SLIDE */}
-        <div className="min-w-full h-full snap-center relative">
-          <PortfolioSlide slideMode="creative" activeSection={activeSectionCreative} setActiveSection={setActiveSectionCreative} />
+        <div className="min-w-full h-full snap-center snap-always relative">
+          <PortfolioSlide
+            slideMode="creative"
+            activeSection={activeSectionCreative}
+            setActiveSection={setActiveSectionCreative}
+            onSwitchSlide={switchSlide}
+          />
         </div>
       </div>
 
       {/* FLOATING ADMIN SAVE PANEL */}
       {isAdmin && (
-        <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
+        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col items-end gap-2.5">
           {saveSuccess && (
-            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-emerald-500 text-white px-4 py-2 rounded shadow text-sm font-bold">
-              Successfully Saved to Supabase
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-emerald-500 text-white px-4 py-2 rounded shadow text-xs sm:text-sm font-bold"
+            >
+              Successfully Saved to VPS
             </motion.div>
           )}
-          <div className="flex gap-2">
-            <button 
+          {saveError && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-red-600 text-white px-4 py-2 rounded shadow text-xs sm:text-sm font-bold max-w-sm"
+            >
+              {saveError}
+            </motion.div>
+          )}
+          <div className="flex flex-wrap gap-2 justify-end">
+            <button
+              onClick={() => setShowLlmModal(true)}
+              className="flex items-center justify-center bg-violet-600 hover:bg-violet-700 text-white px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full shadow-lg text-xs sm:text-sm font-bold tracking-wider transition hover:scale-105"
+            >
+              LLM JSON
+            </button>
+            <button
               onClick={() => setShowResumeModal(true)}
-              className="flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-3 rounded-full shadow-lg font-bold tracking-wider transition hover:scale-105"
+              className="flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full shadow-lg text-xs sm:text-sm font-bold tracking-wider transition hover:scale-105"
             >
               Export Resume
             </button>
-            <button 
+            <button
               onClick={async () => {
-                const { error } = await supabase.auth.signOut();
-                useStore.getState().setAdmin(false);
+                await logoutAdmin()
+                useStore.getState().setAdmin(false)
               }}
-              className="flex items-center justify-center bg-slate-800 hover:bg-slate-900 text-white px-4 py-3 rounded-full shadow-lg font-bold tracking-wider transition hover:scale-105"
+              className="flex items-center justify-center bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-2.5 sm:px-4 sm:py-3 rounded-full shadow-lg text-xs sm:text-sm font-bold tracking-wider transition hover:scale-105"
             >
               Sign Out
             </button>
-            <button 
+            <button
               onClick={saveSupabaseData}
               disabled={isSaving}
-              className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-full shadow-xl font-bold tracking-wider transition hover:scale-105 disabled:opacity-50"
+              className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 sm:px-6 sm:py-3 rounded-full shadow-xl text-xs sm:text-sm font-bold tracking-wider transition hover:scale-105 disabled:opacity-50"
             >
-              {isSaving ? "Saving..." : "Save to Cloud"}
+              {isSaving ? 'Saving...' : 'Save to Cloud'}
             </button>
           </div>
         </div>
       )}
 
       {showResumeModal && <ResumeGeneratorModal onClose={() => setShowResumeModal(false)} />}
+      {showLlmModal && <LlmJsonModal onClose={() => setShowLlmModal(false)} />}
     </div>
   )
 }

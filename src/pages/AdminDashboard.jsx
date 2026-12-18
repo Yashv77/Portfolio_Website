@@ -39,13 +39,11 @@ export default function AdminDashboard() {
   }
 
   const handleReset = () => {
-    if(window.confirm("Are you sure you want to restore default demo data? All custom edits will be lost.")) {
-      setLocalExp(initialExperience)
-      setLocalProj(initialProjects)
-      updateExperience(initialExperience)
-      updateProjects(initialProjects)
-      showMessage('Restored to default projects and experience.')
-    }
+    setLocalExp(initialExperience)
+    setLocalProj(initialProjects)
+    updateExperience(initialExperience)
+    updateProjects(initialProjects)
+    showMessage('Restored to default projects and experience.')
   }
 
   // Experience Helpers

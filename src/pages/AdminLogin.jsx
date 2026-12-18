@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../utils/supabase'
+import { loginAdmin } from '../utils/api'
 import { useStore } from '../store/useStore'
 
 export default function AdminLogin() {
@@ -14,19 +14,14 @@ export default function AdminLogin() {
     e.preventDefault()
     setLoading(true)
     setError('')
-    
-    // Real Supabase Authentication
-    const { data, error: authError } = await supabase.auth.signInWithPassword({
-      email: email,
-      password: password,
-    })
 
-    if (authError) {
-      setError(authError.message)
-      setLoading(false)
-    } else {
+    try {
+      await loginAdmin(email, password)
       useStore.getState().setAdmin(true)
       navigate('/')
+    } catch (err) {
+      setError(err.message || 'Authentication failed')
+      setLoading(false)
     }
   }
 
@@ -38,7 +33,7 @@ export default function AdminLogin() {
             Admin Access
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            Secured via Supabase Auth
+            Secured via Self-Hosted VPS Auth (yashv.space)
           </p>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleLogin}>

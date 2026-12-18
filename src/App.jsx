@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useStore } from './store/useStore'
-import { supabase } from './utils/supabase'
+import { checkAdminSession } from './utils/api'
 import Portfolio from './pages/Portfolio'
 import AdminLogin from './pages/AdminLogin'
 import AdminDashboard from './pages/AdminDashboard'
@@ -12,17 +12,9 @@ function App() {
   const setAdmin = useStore((state) => state.setAdmin);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setAdmin(!!session);
+    checkAdminSession().then((isAuthed) => {
+      setAdmin(isAuthed);
     });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAdmin(!!session);
-    });
-
-    return () => subscription.unsubscribe();
   }, [setAdmin]);
 
   useEffect(() => {

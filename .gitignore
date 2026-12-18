@@ -4,5 +4,8 @@ dist-ssr
 *.local
 .env
 .env.*
+!.env.example
+!server/.env.example
+server/data
 .DS_Store
 *.log

@@ -4,13 +4,41 @@
 
 @layer base {
   body {
-    @apply antialiased text-gray-900 bg-white transition-colors duration-300 dark:bg-[#09090b] dark:text-gray-100;
+    @apply antialiased text-gray-900 bg-[#f0f2f5] dark:bg-[#070708] dark:text-gray-100;
+    overscroll-behavior: none;
   }
 }
 
 html {
-  scroll-behavior: smooth;
-  font-size: 12px !important;
+  font-size: 13px !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (min-width: 640px) {
+  html {
+    font-size: 12px !important;
+  }
+}
+
+/* Full dynamic viewport height that adapts cleanly to mobile browser toolbars */
+.h-dvh-screen {
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Snap card sized to exact measured scroll-pane height (--pane-h set by ResizeObserver) */
+.snap-card {
+  min-height: var(--pane-h, 76vh);
+  min-height: var(--pane-h, 76dvh);
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+@media (min-width: 1024px) {
+  .snap-card {
+    min-height: var(--pane-h, 100vh);
+    min-height: var(--pane-h, 100dvh);
+  }
 }
 
 /* Hide scrollbar for cleaner look */
@@ -28,42 +56,71 @@ html {
   @apply bg-slate-400 dark:bg-stone-700;
 }
 
-/* Utilities for hiding scrollbar while keeping scroll functionality */
 .hide-scrollbar {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 .hide-scrollbar::-webkit-scrollbar {
-  display: none; /* Chrome, Safari and Opera */
+  display: none;
 }
 
-.animation-delay-2000 {
-  animation-delay: 2s;
+/* ==========================================================================
+   GPU-Composited Liquid Silk Ambient Drift
+   Uses ONLY transform: translate3d() scale() on pre-softened radial gradients.
+   Zero filter: blur(), zero border-radius morphing, zero mix-blend-mode.
+   ========================================================================== */
+@keyframes silkDriftA {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(7%, 5%, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(-4%, 9%, 0) scale(0.95);
+  }
 }
 
-.animation-delay-4000 {
-  animation-delay: 4s;
+@keyframes silkDriftB {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
+  }
+  40% {
+    transform: translate3d(-8%, -6%, 0) scale(1.1);
+  }
+  75% {
+    transform: translate3d(5%, -3%, 0) scale(0.94);
+  }
 }
 
-@keyframes liquidFlow {
-  0% {
-    border-radius: 40% 60% 70% 30% / 40% 50% 60% 50%;
-    transform: rotate(0deg) scale(1);
+@keyframes silkDriftC {
+  0%, 100% {
+    transform: translate3d(0%, 0%, 0) scale(1);
   }
   50% {
-    border-radius: 80% 30% 50% 50% / 50% 60% 30% 60%;
-    transform: rotate(180deg) scale(1.1);
-  }
-  100% {
-    border-radius: 40% 60% 70% 30% / 40% 50% 60% 50%;
-    transform: rotate(360deg) scale(1);
+    transform: translate3d(-6%, 7%, 0) scale(1.07);
   }
 }
 
-.animate-liquid {
-  animation: liquidFlow 20s linear infinite;
+.animate-silk-a {
+  will-change: transform;
+  animation: silkDriftA 22s ease-in-out infinite;
 }
 
-.animate-liquid-fast {
-  animation: liquidFlow 15s linear infinite reverse;
+.animate-silk-b {
+  will-change: transform;
+  animation: silkDriftB 26s ease-in-out infinite;
+}
+
+.animate-silk-c {
+  will-change: transform;
+  animation: silkDriftC 30s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-silk-a,
+  .animate-silk-b,
+  .animate-silk-c {
+    animation: none !important;
+  }
 }

@@ -3,7 +3,8 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { ArrowLeft, Plus, Trash2, Type, Image, LinkIcon, ArrowUp, ArrowDown, FileText, Code, Upload, Loader2, Briefcase, Paintbrush } from 'lucide-react'
 import { useStore } from '../store/useStore'
-import { supabase } from '../utils/supabase'
+import { uploadAsset } from '../utils/api'
+import LiquidBackground from '../components/LiquidBackground'
 
 // Block type definitions
 const BLOCK_TYPES = [
@@ -15,22 +16,9 @@ const BLOCK_TYPES = [
   { type: 'embed', label: 'Embed (iframe)', icon: Code },
 ]
 
-// Upload file to Supabase storage
-async function uploadToSupabase(file, folder = 'uploads') {
-  const fileExt = file.name.split('.').pop()
-  const fileName = `${folder}/${Date.now()}_${Math.random().toString(36).substring(7)}.${fileExt}`
-  
-  const { data, error } = await supabase.storage
-    .from('portfolio-assets')
-    .upload(fileName, file, { cacheControl: '3600', upsert: false })
-  
-  if (error) throw error
-  
-  const { data: urlData } = supabase.storage
-    .from('portfolio-assets')
-    .getPublicUrl(fileName)
-  
-  return urlData.publicUrl
+// Upload file to self-hosted VPS storage
+async function uploadToVps(file, folder = 'images') {
+  return uploadAsset(file, folder)
 }
 
 
@@ -63,7 +51,7 @@ function FileUploadButton({ onUpload, accept, label, className }) {
     if (!file) return
     setUploading(true)
     try {
-      const url = await uploadToSupabase(file, accept?.includes('pdf') ? 'documents' : 'images')
+      const url = await uploadToVps(file, accept?.includes('pdf') ? 'documents' : 'images')
       onUpload(url)
     } catch (err) {
       console.error('Upload failed:', err)
@@ -283,7 +271,7 @@ export default function DetailPage() {
   const { type, id } = useParams()
   const navigate = useNavigate()
   const store = useStore()
-  const { isAdmin, updateField, mode, fetchSupabaseData, toggleMode, saveSupabaseData, isSaving, saveSuccess } = store
+  const { isAdmin, updateField, mode, fetchSupabaseData, toggleMode, saveSupabaseData, isSaving, saveSuccess, saveError } = store
   const isPro = mode === 'professional'
   const [showAddBlock, setShowAddBlock] = useState(false)
 
@@ -350,31 +338,26 @@ export default function DetailPage() {
   const typeLabels = { experience: 'Experience', education: 'Education', 'academic-project': 'Academic Project', 'personal-project': 'Personal Project', extracurricular: 'Extracurricular', blog: 'Blog Post' }
 
   return (
-    <div className="bg-transparent dark:bg-transparent transition-colors duration-300 ease-in-out relative h-screen w-full flex justify-center overflow-hidden">
+    <div className="bg-transparent dark:bg-transparent transition-colors duration-300 ease-in-out relative min-h-[100dvh] lg:h-dvh-screen w-full flex justify-center lg:overflow-hidden">
       
-      {/* DYNAMIC BACKGROUND - same as portfolio */}
-      <div className="fixed inset-0 z-[-1] pointer-events-none w-full h-full bg-[#f0f2f5] dark:bg-[#070708] transition-colors duration-300 ease-in-out overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(240,242,245,0.95)_80%)] dark:bg-[radial-gradient(ellipse_at_center,transparent_0%,rgba(7,7,8,1)_85%)] pointer-events-none z-10"></div>
-        <div className={`absolute -top-[30%] -left-[20%] w-[80vw] h-[80vw] mix-blend-multiply dark:mix-blend-screen pointer-events-none blur-[120px] animate-liquid transition-colors duration-1000 ${isPro ? 'bg-slate-300/60' : 'bg-neutral-800/80'}`}></div>
-        <div className={`absolute -bottom-[30%] -right-[20%] w-[90vw] h-[90vw] mix-blend-multiply dark:mix-blend-screen pointer-events-none blur-[140px] animate-liquid-fast animation-delay-2000 transition-colors duration-1000 ${isPro ? 'bg-stone-300/50' : 'bg-stone-800/80'}`}></div>
-        <div className={`absolute top-[10%] left-[20%] w-[70vw] h-[70vw] mix-blend-multiply dark:mix-blend-screen pointer-events-none blur-[130px] animate-liquid animation-delay-4000 transition-colors duration-1000 ${isPro ? 'bg-gray-300/50' : 'bg-zinc-800/70'}`}></div>
-      </div>
+      {/* GPU-COMPOSITED LIQUID SILK BACKGROUND */}
+      <LiquidBackground darkOpacity={isPro ? 0 : 1} />
 
-      <div className="w-full max-w-screen-xl px-6 font-sans md:px-12 lg:px-24 h-full relative z-10">
+      <div className="w-full max-w-screen-xl px-4 sm:px-6 font-sans md:px-12 lg:px-24 lg:h-full relative z-10">
         
         {/* MOBILE TOGGLE */}
         <button
           onClick={toggleMode}
-          className="lg:hidden fixed top-6 right-6 z-50 flex items-center justify-center p-3 rounded-full border bg-white/50 backdrop-blur-md dark:bg-[#18181b]/50 hover:bg-white dark:hover:bg-[#27272a] transition-all shadow-sm dark:border-[#27272a]"
+          className="lg:hidden fixed top-4 right-4 z-50 flex items-center justify-center p-2.5 rounded-full border bg-white/80 backdrop-blur-md dark:bg-[#18181b]/80 hover:bg-white dark:hover:bg-[#27272a] transition-all shadow-sm dark:border-[#27272a]"
           title={`Switch to ${isPro ? 'Creative' : 'Professional'} Mode`}
         >
-          {isPro ? <Briefcase className="w-5 h-5 text-slate-700" /> : <Paintbrush className="w-5 h-5 text-stone-300" />}
+          {isPro ? <Briefcase className="w-4 h-4 text-slate-700" /> : <Paintbrush className="w-4 h-4 text-stone-300" />}
         </button>
 
-        <div className="lg:flex lg:justify-between lg:gap-12 h-full">
+        <div className="flex flex-col lg:flex-row lg:justify-between lg:gap-12 lg:h-full">
           
           {/* LEFT SIDE - STICKY HEADER with item details */}
-          <header className="lg:sticky lg:top-0 lg:flex lg:w-1/2 lg:flex-col lg:justify-center py-12 lg:py-0 h-[30vh] lg:h-full relative">
+          <header className="lg:sticky lg:top-0 lg:flex lg:w-1/2 lg:flex-col lg:justify-center pt-6 pb-4 lg:py-0 lg:h-full relative shrink-0">
             <div className="flex flex-col gap-2 relative z-20">
               
               {/* Back button */}
@@ -483,10 +466,9 @@ export default function DetailPage() {
 
           {/* RIGHT SIDE - SCROLLABLE CONTENT */}
           <main 
-            style={{ WebkitMaskImage: 'linear-gradient(to bottom, transparent, black 5%, black 95%, transparent)', maskImage: 'linear-gradient(to bottom, transparent, black 5%, black 95%, transparent)' }} 
-            className="lg:w-1/2 h-[70vh] lg:h-full overflow-y-auto overflow-x-hidden scroll-smooth hide-scrollbar pb-12 lg:pb-0 relative z-20"
+            className="lg:w-1/2 lg:h-full lg:overflow-y-auto overflow-x-hidden hide-scrollbar pb-16 lg:pb-0 relative z-20"
           >
-            <div className="min-h-full flex flex-col py-12 px-2">
+            <div className="min-h-full flex flex-col py-6 lg:py-12 px-1 sm:px-2">
               <div className="space-y-8 my-auto">
               {/* CONTENT BLOCKS */}
               {blocks.map((block, bIdx) => (
@@ -559,7 +541,12 @@ export default function DetailPage() {
         <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3">
           {saveSuccess && (
             <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-emerald-500 text-white px-4 py-2 rounded shadow text-sm font-bold">
-              Successfully Saved to Supabase
+              Successfully Saved to VPS
+            </motion.div>
+          )}
+          {saveError && (
+            <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="bg-red-600 text-white px-4 py-2 rounded shadow text-sm font-bold max-w-sm">
+              {saveError}
             </motion.div>
           )}
           <button 

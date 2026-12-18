@@ -1,0 +1,30 @@
+services:
+  portfolio-backend:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+    container_name: portfolio-backend
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 256m
+    cpus: "0.4"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    ports:
+      - "127.0.0.1:5050:5050"
+    env_file:
+      - .env
+    volumes:
+      - /var/data/smart-portfolio:/app/data
+    networks:
+      - cinecraft_net
+
+networks:
+  cinecraft_net:
+    external: true
+    name: cinecraft-simple-vps_default

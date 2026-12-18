@@ -117,10 +117,25 @@ html {
   animation: silkDriftC 30s ease-in-out infinite;
 }
 
+@keyframes scrollBob {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, 6px, 0);
+  }
+}
+
+.animate-scroll-bob {
+  will-change: transform;
+  animation: scrollBob 1.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-silk-a,
   .animate-silk-b,
-  .animate-silk-c {
+  .animate-silk-c,
+  .animate-scroll-bob {
     animation: none !important;
   }
 }

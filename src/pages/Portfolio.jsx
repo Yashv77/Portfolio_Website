@@ -1,5 +1,5 @@
-import { motion, useScroll } from 'framer-motion'
-import { Mail, Linkedin, Github, Twitter, Briefcase, Paintbrush } from 'lucide-react'
+import { motion, useScroll, AnimatePresence } from 'framer-motion'
+import { Mail, Linkedin, Github, Twitter, ChevronDown, ChevronUp } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { logoutAdmin } from '../utils/api'
@@ -34,7 +34,7 @@ const SECTIONS = [
   'blog',
 ]
 
-function getDesktopLabel(section, isPro) {
+function getSectionLabel(section, isPro) {
   if (isPro) {
     if (section === 'academic-projects') return 'academic projects'
     if (section === 'personal-projects') return 'personal projects'
@@ -54,31 +54,31 @@ function getDesktopLabel(section, isPro) {
   }
 }
 
-function getMobileShortLabel(section, isPro) {
+function getMobileSectionLabel(section, isPro) {
   if (isPro) {
     switch (section) {
       case 'about': return 'About'
       case 'education': return 'Education'
       case 'experience': return 'Experience'
-      case 'academic-projects': return 'Academic'
-      case 'personal-projects': return 'Projects'
-      case 'extracurricular': return 'Activities'
+      case 'academic-projects': return 'Academic Projects'
+      case 'personal-projects': return 'Personal Projects'
+      case 'extracurricular': return 'Extracurricular'
       case 'skills': return 'Skills'
-      case 'softwares': return 'Tools'
+      case 'softwares': return 'Softwares'
       case 'blog': return 'Blog'
       default: return section
     }
   }
   switch (section) {
-    case 'about': return 'Lore'
-    case 'education': return 'School'
-    case 'experience': return 'Career'
+    case 'about': return 'The Lore'
+    case 'education': return 'Schooling'
+    case 'experience': return 'Career Stuff'
     case 'academic-projects': return 'For Resume'
     case 'personal-projects': return 'For Me'
-    case 'extracurricular': return 'Beyond'
-    case 'skills': return 'Powers'
-    case 'softwares': return 'Tools'
-    case 'blog': return 'Rants'
+    case 'extracurricular': return 'Beyond Textbooks'
+    case 'skills': return 'Superpowers'
+    case 'softwares': return 'Tools I Know'
+    case 'blog': return 'My Ramblings'
     default: return section
   }
 }
@@ -92,11 +92,11 @@ const SOCIAL_LINKS = [
 ]
 
 // eslint-disable-next-line react/prop-types
-const PortfolioSlide = ({ slideMode, activeSection, setActiveSection, onSwitchSlide }) => {
+const PortfolioSlide = ({ slideMode, activeSection, setActiveSection }) => {
   const isPro = slideMode === 'professional'
   const { academicProjectsData, personalProjectsData } = useStore()
   const mainRef = useRef(null)
-  const mobileNavRef = useRef(null)
+  const [atBottom, setAtBottom] = useState(false)
 
   // Keep --pane-h synced to the exact available scrollport height so every .snap-card centers dead-on
   useEffect(() => {
@@ -114,6 +114,19 @@ const PortfolioSlide = ({ slideMode, activeSection, setActiveSection, onSwitchSl
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+
+  // Track whether the user has scrolled to the bottom of the vertical pane
+  useEffect(() => {
+    const el = mainRef.current
+    if (!el) return
+    const checkScroll = () => {
+      const remaining = el.scrollHeight - el.scrollTop - el.clientHeight
+      setAtBottom(remaining < 48)
+    }
+    checkScroll()
+    el.addEventListener('scroll', checkScroll, { passive: true })
+    return () => el.removeEventListener('scroll', checkScroll)
+  }, [academicProjectsData.length, personalProjectsData.length])
 
   // Track active section within this slide's scroll container
   useEffect(() => {
@@ -140,17 +153,6 @@ const PortfolioSlide = ({ slideMode, activeSection, setActiveSection, onSwitchSl
     return () => observer.disconnect()
   }, [slideMode, setActiveSection])
 
-  // Auto-keep active pill visible inside mobile horizontal nav bar
-  useEffect(() => {
-    const navEl = mobileNavRef.current
-    if (!navEl) return
-    const activeBtn = navEl.querySelector(`[data-pill="${activeSection}"]`)
-    if (activeBtn) {
-      const targetLeft = activeBtn.offsetLeft - navEl.clientWidth / 2 + activeBtn.clientWidth / 2
-      navEl.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' })
-    }
-  }, [activeSection])
-
   const scrollToSection = useCallback((sectionKey) => {
     const rootEl = mainRef.current
     if (!rootEl) return
@@ -160,82 +162,39 @@ const PortfolioSlide = ({ slideMode, activeSection, setActiveSection, onSwitchSl
     }
   }, [])
 
+  const scrollStepDownOrTop = useCallback(() => {
+    const rootEl = mainRef.current
+    if (!rootEl) return
+    if (atBottom) {
+      rootEl.scrollTo({ top: 0, behavior: 'smooth' })
+    } else {
+      rootEl.scrollBy({ top: rootEl.clientHeight * 0.9, behavior: 'smooth' })
+    }
+  }, [atBottom])
+
+  const activeIdx = Math.max(0, SECTIONS.indexOf(activeSection))
+  const nextSection = activeIdx < SECTIONS.length - 1 ? SECTIONS[activeIdx + 1] : null
+
   return (
     <ModeProvider mode={slideMode}>
       <div className="w-full max-w-screen-xl px-4 sm:px-6 font-sans md:px-10 lg:px-20 xl:px-24 h-full relative z-10 mx-auto">
         <div className="flex flex-col lg:flex-row lg:justify-between lg:gap-12 h-full">
-          {/* HEADER: Compact fixed-size top bar on Mobile/Tablet; Sticky left column on Desktop */}
-          <header className="shrink-0 pt-3.5 pb-2 sm:pt-4 sm:pb-2.5 border-b border-slate-200/70 dark:border-stone-800/80 lg:border-b-0 lg:pt-0 lg:pb-0 lg:sticky lg:top-0 lg:flex lg:w-5/12 xl:w-1/2 lg:flex-col lg:justify-start lg:h-full lg:overflow-y-auto hide-scrollbar relative">
-            {/* MOBILE & TABLET COMPACT HEADER (< lg) */}
+          {/* HEADER: Bold Hero + Active-Only Section Tracker on Mobile/Tablet; Sticky left column on Desktop */}
+          <header className="shrink-0 pt-5 pb-3 sm:pt-6 sm:pb-3.5 border-b border-slate-200/70 dark:border-stone-800/80 lg:border-b-0 lg:pt-0 lg:pb-0 lg:sticky lg:top-0 lg:flex lg:w-5/12 xl:w-1/2 lg:flex-col lg:justify-start lg:h-full lg:overflow-y-auto hide-scrollbar relative">
+            {/* MOBILE & TABLET HEADER (< lg) — No mode toggle button; creative mode is horizontal-scroll only */}
             <div className="lg:hidden flex flex-col gap-2">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-stone-100 leading-tight truncate">
+                  <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-slate-900 dark:text-stone-100 leading-none">
                     Yash Vardhan
                   </h1>
-                  <p className="text-xs sm:text-sm font-medium text-slate-600 dark:text-stone-400 truncate mt-0.5">
+                  <p className="text-sm sm:text-base font-medium text-slate-600 dark:text-stone-400 mt-1.5">
                     {isPro ? 'Mechanical Engineer | Minor in CSE' : 'Professional Builder'}
                   </p>
                 </div>
 
-                {/* Mode Switch Pill + Compact Socials */}
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onSwitchSlide(isPro ? 'creative' : 'professional')}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-[11px] font-bold border transition active:scale-95 ${
-                      isPro
-                        ? 'bg-white/90 border-slate-200 text-slate-700 shadow-sm'
-                        : 'bg-stone-900/90 border-stone-700 text-stone-200 shadow-sm'
-                    }`}
-                    title={`Switch to ${isPro ? 'Creative' : 'Professional'} Mode`}
-                  >
-                    {isPro ? (
-                      <>
-                        <Paintbrush className="w-3.5 h-3.5 text-blue-600" />
-                        <span>Creative</span>
-                      </>
-                    ) : (
-                      <>
-                        <Briefcase className="w-3.5 h-3.5 text-stone-300" />
-                        <span>Pro</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Mobile Socials + Section Quick-Jump Strip */}
-              <div className="flex items-center justify-between gap-3">
-                <div
-                  ref={mobileNavRef}
-                  className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar py-0.5 flex-1 min-w-0"
-                >
-                  {SECTIONS.map((sec) => {
-                    const isActive = activeSection === sec
-                    return (
-                      <button
-                        key={sec}
-                        type="button"
-                        data-pill={sec}
-                        onClick={() => scrollToSection(sec)}
-                        className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wide transition ${
-                          isActive
-                            ? isPro
-                              ? 'bg-slate-900 text-white'
-                              : 'bg-stone-200 text-stone-950'
-                            : isPro
-                              ? 'bg-slate-200/70 text-slate-600 hover:bg-slate-300/70'
-                              : 'bg-stone-900 text-stone-400 border border-stone-800'
-                        }`}
-                      >
-                        {getMobileShortLabel(sec, isPro)}
-                      </button>
-                    )
-                  })}
-                </div>
-
-                <ul className="hidden sm:flex items-center gap-3 shrink-0 pl-1">
+                {/* Compact Social Icons on Tablet/Wider Mobile */}
+                <ul className="hidden sm:flex items-center gap-3.5 shrink-0 pb-0.5">
                   {SOCIAL_LINKS.map((social, idx) => (
                     <li key={idx}>
                       <a
@@ -250,6 +209,58 @@ const PortfolioSlide = ({ slideMode, activeSection, setActiveSection, onSwitchSl
                     </li>
                   ))}
                 </ul>
+              </div>
+
+              {/* Active-Only Section Tracker (Starts at About, transitions as user scrolls + subtle next topic peek) */}
+              <div className="flex items-center justify-between gap-3 pt-1.5">
+                <div className="flex items-center min-w-0 overflow-hidden">
+                  <span
+                    className={`mr-2.5 h-px w-8 shrink-0 ${
+                      isPro ? 'bg-slate-900' : 'bg-stone-300'
+                    }`}
+                  />
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={`${slideMode}-${activeSection}`}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2, ease: 'easeOut' }}
+                      className={`text-xs sm:text-sm font-bold uppercase tracking-widest truncate ${
+                        isPro ? 'text-slate-900' : 'text-stone-200'
+                      }`}
+                    >
+                      {getMobileSectionLabel(activeSection, isPro)}
+                    </motion.span>
+                  </AnimatePresence>
+                </div>
+
+                {nextSection ? (
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection(nextSection)}
+                    className={`shrink-0 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold tracking-wide transition-opacity opacity-45 hover:opacity-90 ${
+                      isPro ? 'text-slate-600' : 'text-stone-400'
+                    }`}
+                    title={`Next: ${getMobileSectionLabel(nextSection, isPro)}`}
+                  >
+                    <span className="truncate max-w-[120px]">
+                      {getMobileSectionLabel(nextSection, isPro)}
+                    </span>
+                    <ChevronDown className="w-3.5 h-3.5 animate-scroll-bob shrink-0" />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection('about')}
+                    className={`shrink-0 inline-flex items-center gap-1 text-[11px] sm:text-xs font-semibold tracking-wide transition-opacity opacity-45 hover:opacity-90 ${
+                      isPro ? 'text-slate-600' : 'text-stone-400'
+                    }`}
+                  >
+                    <span>Top</span>
+                    <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -273,7 +284,7 @@ const PortfolioSlide = ({ slideMode, activeSection, setActiveSection, onSwitchSl
                   <ul className="w-max space-y-3.5">
                     {SECTIONS.map((section) => {
                       const isActive = activeSection === section
-                      const navLabel = getDesktopLabel(section, isPro)
+                      const navLabel = getSectionLabel(section, isPro)
                       return (
                         <li key={section}>
                           <button
@@ -326,58 +337,80 @@ const PortfolioSlide = ({ slideMode, activeSection, setActiveSection, onSwitchSl
             </div>
           </header>
 
-          {/* SCROLLING SNAP PANE: Fills exact remaining available space (flex-1) on Phone/Tablet; full height on Desktop */}
-          <main
-            ref={mainRef}
-            id={`content-${slideMode}`}
-            className="flex-1 min-h-0 w-full lg:w-7/12 xl:w-1/2 lg:h-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory overscroll-y-contain hide-scrollbar relative z-20"
-          >
-            <section id={`${slideMode}-about`} data-section="about" className="w-full">
-              <About />
-            </section>
+          {/* SCROLLING SNAP PANE WRAPPER */}
+          <div className="flex-1 min-h-0 w-full lg:w-7/12 xl:w-1/2 lg:h-full relative z-20">
+            <main
+              ref={mainRef}
+              id={`content-${slideMode}`}
+              className="h-full w-full overflow-y-auto overflow-x-hidden snap-y snap-mandatory overscroll-y-contain hide-scrollbar"
+            >
+              <section id={`${slideMode}-about`} data-section="about" className="w-full">
+                <About />
+              </section>
 
-            <section id={`${slideMode}-education`} data-section="education" className="w-full">
-              <Education />
-            </section>
+              <section id={`${slideMode}-education`} data-section="education" className="w-full">
+                <Education />
+              </section>
 
-            <section id={`${slideMode}-experience`} data-section="experience" className="w-full">
-              <Experience />
-            </section>
+              <section id={`${slideMode}-experience`} data-section="experience" className="w-full">
+                <Experience />
+              </section>
 
-            <section id={`${slideMode}-academic-projects`} data-section="academic-projects" className="w-full">
-              <Projects
-                title={isPro ? 'Academic Projects' : 'Things I did for resume'}
-                data={academicProjectsData}
-                mode={slideMode}
-                storeField="academicProjectsData"
-              />
-            </section>
+              <section id={`${slideMode}-academic-projects`} data-section="academic-projects" className="w-full">
+                <Projects
+                  title={isPro ? 'Academic Projects' : 'Things I did for resume'}
+                  data={academicProjectsData}
+                  mode={slideMode}
+                  storeField="academicProjectsData"
+                />
+              </section>
 
-            <section id={`${slideMode}-personal-projects`} data-section="personal-projects" className="w-full">
-              <Projects
-                title={isPro ? 'Personal Projects' : 'Things I did for me'}
-                data={personalProjectsData}
-                mode={slideMode}
-                storeField="personalProjectsData"
-              />
-            </section>
+              <section id={`${slideMode}-personal-projects`} data-section="personal-projects" className="w-full">
+                <Projects
+                  title={isPro ? 'Personal Projects' : 'Things I did for me'}
+                  data={personalProjectsData}
+                  mode={slideMode}
+                  storeField="personalProjectsData"
+                />
+              </section>
 
-            <section id={`${slideMode}-extracurricular`} data-section="extracurricular" className="w-full">
-              <Extracurricular />
-            </section>
+              <section id={`${slideMode}-extracurricular`} data-section="extracurricular" className="w-full">
+                <Extracurricular />
+              </section>
 
-            <section id={`${slideMode}-skills`} data-section="skills" className="w-full">
-              <Skills />
-            </section>
+              <section id={`${slideMode}-skills`} data-section="skills" className="w-full">
+                <Skills />
+              </section>
 
-            <section id={`${slideMode}-softwares`} data-section="softwares" className="w-full">
-              <Softwares />
-            </section>
+              <section id={`${slideMode}-softwares`} data-section="softwares" className="w-full">
+                <Softwares />
+              </section>
 
-            <section id={`${slideMode}-blog`} data-section="blog" className="w-full">
-              <Blog />
-            </section>
-          </main>
+              <section id={`${slideMode}-blog`} data-section="blog" className="w-full">
+                <Blog />
+              </section>
+            </main>
+
+            {/* MOBILE/TABLET ANIMATED SCROLL-DOWN / SCROLL-UP ARROW CUE */}
+            <div className="lg:hidden pointer-events-none absolute bottom-3 inset-x-0 flex justify-center z-30">
+              <button
+                type="button"
+                onClick={scrollStepDownOrTop}
+                aria-label={atBottom ? 'Scroll back to top' : 'Scroll down'}
+                className={`pointer-events-auto inline-flex items-center justify-center p-2 rounded-full backdrop-blur-sm border transition active:scale-95 ${
+                  isPro
+                    ? 'bg-white/75 border-slate-200/80 text-slate-500 shadow-sm'
+                    : 'bg-stone-900/75 border-stone-700/80 text-stone-400 shadow-sm'
+                }`}
+              >
+                {atBottom ? (
+                  <ChevronUp className="w-5 h-5 animate-scroll-bob" />
+                ) : (
+                  <ChevronDown className="w-5 h-5 animate-scroll-bob" />
+                )}
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </ModeProvider>
@@ -402,13 +435,6 @@ export default function Portfolio() {
   useEffect(() => {
     fetchSupabaseData()
   }, [fetchSupabaseData])
-
-  const switchSlide = useCallback((targetMode) => {
-    const el = horizontalScrollRef.current
-    if (!el) return
-    const targetLeft = targetMode === 'creative' ? el.clientWidth : 0
-    el.scrollTo({ left: targetLeft, behavior: 'smooth' })
-  }, [])
 
   const handleHorizontalScroll = (e) => {
     const sLeft = e.currentTarget.scrollLeft
@@ -443,7 +469,6 @@ export default function Portfolio() {
     const el = horizontalScrollRef.current
     if (el && wasActive) {
       el.style.cursor = ''
-      // Snap cleanly to nearest slide after desktop mouse drag release
       const targetLeft = el.scrollLeft >= el.clientWidth / 2 ? el.clientWidth : 0
       el.scrollTo({ left: targetLeft, behavior: 'smooth' })
     }
@@ -458,7 +483,6 @@ export default function Portfolio() {
     if (!st.active) {
       if (Math.abs(dx) < 10) return
       if (Math.abs(dy) > Math.abs(dx)) {
-        // User is gesturing vertically — cancel horizontal drag cleanly
         st.down = false
         return
       }
@@ -495,7 +519,6 @@ export default function Portfolio() {
             slideMode="professional"
             activeSection={activeSectionPro}
             setActiveSection={setActiveSectionPro}
-            onSwitchSlide={switchSlide}
           />
         </div>
 
@@ -505,7 +528,6 @@ export default function Portfolio() {
             slideMode="creative"
             activeSection={activeSectionCreative}
             setActiveSection={setActiveSectionCreative}
-            onSwitchSlide={switchSlide}
           />
         </div>
       </div>

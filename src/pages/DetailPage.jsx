@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { ArrowLeft, Plus, Trash2, Type, Image, LinkIcon, ArrowUp, ArrowDown, FileText, Code, Upload, Loader2, Briefcase, Paintbrush } from 'lucide-react'
+import { ArrowLeft, Plus, Trash2, Type, Image, LinkIcon, ArrowUp, ArrowDown, FileText, Code, Upload, Loader2 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { uploadAsset } from '../utils/api'
 import LiquidBackground from '../components/LiquidBackground'
@@ -271,8 +271,9 @@ export default function DetailPage() {
   const { type, id } = useParams()
   const navigate = useNavigate()
   const store = useStore()
-  const { isAdmin, updateField, mode, fetchSupabaseData, toggleMode, saveSupabaseData, isSaving, saveSuccess, saveError } = store
+  const { isAdmin, updateField, mode, fetchSupabaseData, saveSupabaseData, isSaving, saveSuccess, saveError } = store
   const isPro = mode === 'professional'
+  const isBlog = type === 'blog'
   const [showAddBlock, setShowAddBlock] = useState(false)
 
   useEffect(() => {
@@ -332,209 +333,230 @@ export default function DetailPage() {
   const displayTitle = item.title?.[mode] || item.title?.professional || item.degree || 'Untitled'
   const subtitle = item.company || item.organization || item.institution || ''
   const dateStr = item.period || item.date || item.year || ''
-  const descText = item.description?.[mode] || item.description || ''
+  const descText = item.description?.[mode] || item.excerpt?.[mode] || (typeof item.description === 'string' ? item.description : '')
 
   // Format type label
   const typeLabels = { experience: 'Experience', education: 'Education', 'academic-project': 'Academic Project', 'personal-project': 'Personal Project', extracurricular: 'Extracurricular', blog: 'Blog Post' }
 
+  const blocksSection = (
+    <div className="space-y-6 sm:space-y-8">
+      {/* CONTENT BLOCKS */}
+      {blocks.map((block, bIdx) => (
+        <motion.div
+          key={block.id}
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.3, delay: Math.min(bIdx * 0.04, 0.25) }}
+        >
+          <RenderBlock
+            block={block}
+            isAdmin={isAdmin}
+            onUpdate={(updated) => updateBlock(bIdx, updated)}
+            onDelete={() => deleteBlock(bIdx)}
+            onMove={(dir) => moveBlock(bIdx, dir)}
+            totalBlocks={blocks.length}
+            blockIndex={bIdx}
+          />
+        </motion.div>
+      ))}
+
+      {/* ADD BLOCK BUTTON */}
+      {isAdmin && (
+        <div className="mt-8 border-t border-dashed border-slate-300 dark:border-stone-700 pt-8">
+          {!showAddBlock ? (
+            <button
+              onClick={() => setShowAddBlock(true)}
+              className="w-full flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-stone-700 text-slate-400 dark:text-stone-500 hover:border-blue-400 hover:text-blue-500 transition-colors font-bold text-sm"
+            >
+              <Plus className="w-5 h-5" /> Add Content Block
+            </button>
+          ) : (
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+              {BLOCK_TYPES.map((bt) => (
+                <button
+                  key={bt.type}
+                  onClick={() => addBlock(bt.type)}
+                  className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all hover:scale-105 ${
+                    isPro
+                      ? 'border-slate-200 hover:border-blue-400 bg-white hover:shadow-md'
+                      : 'border-stone-700 hover:border-stone-500 bg-stone-900'
+                  }`}
+                >
+                  <bt.icon className={`w-6 h-6 ${isPro ? 'text-blue-600' : 'text-stone-300'}`} />
+                  <span className={`text-xs font-bold ${isPro ? 'text-slate-700' : 'text-stone-300'}`}>{bt.label}</span>
+                </button>
+              ))}
+              <button
+                onClick={() => setShowAddBlock(false)}
+                className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-stone-700 text-slate-400 dark:text-stone-500 hover:bg-red-50 dark:hover:bg-red-900/10 hover:text-red-500 hover:border-red-300 transition-colors"
+              >
+                <span className="text-xs font-bold">Cancel</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* EMPTY STATE */}
+      {blocks.length === 0 && !isAdmin && (
+        <div
+          className={`text-center py-16 rounded-2xl border-2 border-dashed ${
+            isPro ? 'border-slate-200 text-slate-400' : 'border-stone-800 text-stone-600'
+          }`}
+        >
+          <p className="text-lg font-medium">No detailed content yet.</p>
+          <p className="text-sm mt-1">Check back later for more details.</p>
+        </div>
+      )}
+    </div>
+  )
+
   return (
-    <div className="bg-transparent dark:bg-transparent transition-colors duration-300 ease-in-out relative min-h-[100dvh] lg:h-dvh-screen w-full flex justify-center lg:overflow-hidden">
-      
+    <div className="bg-transparent dark:bg-transparent transition-colors duration-300 ease-in-out relative min-h-[100dvh] w-full flex justify-center">
       {/* GPU-COMPOSITED LIQUID SILK BACKGROUND */}
       <LiquidBackground darkOpacity={isPro ? 0 : 1} />
 
-      <div className="w-full max-w-screen-xl px-4 sm:px-6 font-sans md:px-12 lg:px-24 lg:h-full relative z-10">
-        
-        {/* MOBILE TOGGLE */}
-        <button
-          onClick={toggleMode}
-          className="lg:hidden fixed top-4 right-4 z-50 flex items-center justify-center p-2.5 rounded-full border bg-white/80 backdrop-blur-md dark:bg-[#18181b]/80 hover:bg-white dark:hover:bg-[#27272a] transition-all shadow-sm dark:border-[#27272a]"
-          title={`Switch to ${isPro ? 'Creative' : 'Professional'} Mode`}
-        >
-          {isPro ? <Briefcase className="w-4 h-4 text-slate-700" /> : <Paintbrush className="w-4 h-4 text-stone-300" />}
-        </button>
+      {isBlog ? (
+        /* EDITORIAL TOP-DOWN BLOG LAYOUT */
+        <article className="w-full max-w-3xl px-5 sm:px-8 md:px-10 py-8 sm:py-14 font-sans relative z-10">
+          <button
+            onClick={() => navigate('/')}
+            className={`inline-flex items-center gap-2 font-bold text-sm mb-8 transition-colors ${
+              isPro ? 'text-slate-500 hover:text-slate-900' : 'text-stone-500 hover:text-white'
+            }`}
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Portfolio
+          </button>
 
-        <div className="flex flex-col lg:flex-row lg:justify-between lg:gap-12 lg:h-full">
-          
-          {/* LEFT SIDE - STICKY HEADER with item details */}
-          <header className="lg:sticky lg:top-0 lg:flex lg:w-1/2 lg:flex-col lg:justify-center pt-6 pb-4 lg:py-0 lg:h-full relative shrink-0">
-            <div className="flex flex-col gap-2 relative z-20">
-              
-              {/* Back button */}
-              <motion.div initial={{ opacity: 0, x: -30 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4 }}>
-                <button onClick={() => navigate('/')} className={`flex items-center gap-2 font-bold text-sm mb-6 transition-colors ${isPro ? 'text-slate-500 hover:text-slate-900' : 'text-stone-500 hover:text-white'}`}>
-                  <ArrowLeft className="w-4 h-4" /> Back to Portfolio
-                </button>
-              </motion.div>
-
-              {/* Type badge */}
-              <motion.span 
-                initial={{ opacity: 0, x: -30 }} 
-                animate={{ opacity: 1, x: 0 }} 
-                transition={{ duration: 0.4, delay: 0.05 }}
-                className={`inline-block w-max text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-3 ${isPro ? 'bg-blue-100 text-blue-700' : 'bg-stone-800 text-stone-400'}`}
+          <header className="pb-8 mb-8 border-b border-slate-200/80 dark:border-stone-800">
+            <div className="flex flex-wrap items-center gap-3 mb-4">
+              <span
+                className={`inline-block text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full ${
+                  isPro ? 'bg-blue-100 text-blue-700' : 'bg-stone-800 text-stone-400'
+                }`}
               >
                 {typeLabels[type] || type}
-              </motion.span>
-              
-              {/* Title */}
-              <motion.h1 
-                initial={{ opacity: 0, x: -30 }} 
-                animate={{ opacity: 1, x: 0 }} 
-                transition={{ duration: 0.5, delay: 0.1 }}
-                className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight text-slate-900 dark:text-stone-200"
-              >
-                {displayTitle}
-              </motion.h1>
-
-              {/* Subtitle */}
-              {subtitle && (
-                <motion.h2 
-                  initial={{ opacity: 0, x: -30 }} 
-                  animate={{ opacity: 1, x: 0 }} 
-                  transition={{ duration: 0.5, delay: 0.15 }}
-                  className={`mt-2 text-lg font-medium tracking-tight ${isPro ? 'text-blue-600' : 'text-stone-400'}`}
-                >
-                  {subtitle}
-                </motion.h2>
-              )}
-
-              {/* Date / Period */}
+              </span>
               {dateStr && (
-                <motion.p 
-                  initial={{ opacity: 0, x: -30 }} 
-                  animate={{ opacity: 1, x: 0 }} 
-                  transition={{ duration: 0.5, delay: 0.2 }}
-                  className={`text-sm mt-1 ${isPro ? 'text-slate-500' : 'text-stone-500'}`}
-                >
+                <span className={`text-xs font-semibold ${isPro ? 'text-slate-500' : 'text-stone-500'}`}>
                   {dateStr}
-                </motion.p>
+                </span>
+              )}
+              {isAdmin && (
+                <span className="text-xs font-bold uppercase tracking-widest text-blue-600 bg-blue-100 px-3 py-1 rounded-full">
+                  Editing Mode
+                </span>
+              )}
+            </div>
+
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight text-slate-900 dark:text-stone-100">
+              {displayTitle}
+            </h1>
+
+            {descText && (
+              <p className="mt-4 leading-relaxed text-slate-600 dark:text-stone-400 text-base sm:text-lg whitespace-pre-line">
+                {descText}
+              </p>
+            )}
+
+            {item.tags && item.tags.length > 0 && (
+              <div className="flex flex-wrap gap-2 mt-5">
+                {item.tags.map((tag, i) => (
+                  <span
+                    key={i}
+                    className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full ${
+                      isPro ? 'bg-slate-100 text-slate-600' : 'bg-stone-800/70 text-stone-400 border border-stone-700/50'
+                    }`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {item.coverImage && (
+              <div className="mt-6 rounded-2xl overflow-hidden shadow-lg border border-slate-200 dark:border-stone-800">
+                <img src={item.coverImage} alt={displayTitle} className="w-full max-h-[420px] object-cover" />
+              </div>
+            )}
+          </header>
+
+          <main className="pb-20">{blocksSection}</main>
+        </article>
+      ) : (
+        /* DETAIL PAGE LAYOUT FOR PROJECTS / EXPERIENCE / EDUCATION / EXTRACURRICULAR */
+        <div className="w-full max-w-screen-xl px-5 sm:px-8 font-sans md:px-12 lg:px-16 relative z-10">
+          <div className="flex flex-col lg:flex-row lg:items-start lg:gap-14 py-8 sm:py-12 lg:py-16">
+            {/* LEFT SIDE - STICKY ITEM SUMMARY */}
+            <header className="lg:sticky lg:top-16 lg:w-5/12 flex flex-col gap-2 pb-8 lg:pb-0 border-b border-slate-200/80 dark:border-stone-800 lg:border-b-0 shrink-0">
+              <button
+                onClick={() => navigate('/')}
+                className={`inline-flex items-center gap-2 font-bold text-sm mb-5 w-max transition-colors ${
+                  isPro ? 'text-slate-500 hover:text-slate-900' : 'text-stone-500 hover:text-white'
+                }`}
+              >
+                <ArrowLeft className="w-4 h-4" /> Back to Portfolio
+              </button>
+
+              <span
+                className={`inline-block w-max text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full mb-2 ${
+                  isPro ? 'bg-blue-100 text-blue-700' : 'bg-stone-800 text-stone-400'
+                }`}
+              >
+                {typeLabels[type] || type}
+              </span>
+
+              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight text-slate-900 dark:text-stone-100">
+                {displayTitle}
+              </h1>
+
+              {subtitle && (
+                <h2 className={`mt-1 text-base sm:text-lg font-medium tracking-tight ${isPro ? 'text-blue-600' : 'text-stone-400'}`}>
+                  {subtitle}
+                </h2>
               )}
 
-              {/* Description */}
+              {dateStr && (
+                <p className={`text-sm mt-1 ${isPro ? 'text-slate-500' : 'text-stone-500'}`}>
+                  {dateStr}
+                </p>
+              )}
+
               {descText && (
-                <motion.p 
-                  initial={{ opacity: 0, x: -30 }} 
-                  animate={{ opacity: 1, x: 0 }} 
-                  transition={{ duration: 0.5, delay: 0.25 }}
-                  className="mt-4 max-w-sm leading-relaxed text-slate-600 dark:text-stone-500 text-sm whitespace-pre-line"
-                >
+                <p className="mt-4 leading-relaxed text-slate-600 dark:text-stone-400 text-sm sm:text-base whitespace-pre-line">
                   {descText}
-                </motion.p>
+                </p>
               )}
 
-              {/* Tags */}
               {item.tags && item.tags.length > 0 && (
-                <motion.div 
-                  initial={{ opacity: 0, x: -30 }} 
-                  animate={{ opacity: 1, x: 0 }} 
-                  transition={{ duration: 0.5, delay: 0.3 }}
-                  className="flex flex-wrap gap-2 mt-4"
-                >
+                <div className="flex flex-wrap gap-2 mt-4">
                   {item.tags.map((tag, i) => (
-                    <span key={i} className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full ${isPro ? 'bg-slate-100 text-slate-600' : 'bg-stone-800/50 text-stone-400 border border-stone-700/50'}`}>
+                    <span
+                      key={i}
+                      className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full ${
+                        isPro ? 'bg-slate-100 text-slate-600' : 'bg-stone-800/50 text-stone-400 border border-stone-700/50'
+                      }`}
+                    >
                       {tag}
                     </span>
                   ))}
-                </motion.div>
+                </div>
               )}
 
-              {/* Admin editing badge */}
               {isAdmin && (
-                <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }} className="inline-block w-max text-xs font-bold uppercase tracking-widest text-blue-600 bg-blue-100 px-3 py-1 rounded-full mt-4">
+                <span className="inline-block w-max text-xs font-bold uppercase tracking-widest text-blue-600 bg-blue-100 px-3 py-1 rounded-full mt-4">
                   Editing Mode
-                </motion.span>
+                </span>
               )}
-            </div>
+            </header>
 
-            {/* Desktop mode toggle */}
-            <motion.div 
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.6 }}
-              className="hidden lg:flex absolute bottom-12 left-0 z-20"
-            >
-              <button
-                onClick={toggleMode}
-                className="flex items-center justify-center p-4 rounded-full border border-slate-200 dark:border-stone-800 bg-white/50 backdrop-blur-md dark:bg-stone-900/50 hover:bg-slate-50 dark:hover:bg-stone-800 transition-all shadow-sm group"
-                title={`Switch to ${isPro ? 'Creative' : 'Professional'} Mode`}
-              >
-                {isPro ? <Briefcase className="w-5 h-5 text-blue-600 transition-transform group-hover:scale-110" /> : <Paintbrush className="w-5 h-5 text-stone-300 transition-transform group-hover:scale-110" />}
-              </button>
-            </motion.div>
-          </header>
-
-          {/* RIGHT SIDE - SCROLLABLE CONTENT */}
-          <main 
-            className="lg:w-1/2 lg:h-full lg:overflow-y-auto overflow-x-hidden hide-scrollbar pb-16 lg:pb-0 relative z-20"
-          >
-            <div className="min-h-full flex flex-col py-6 lg:py-12 px-1 sm:px-2">
-              <div className="space-y-8 my-auto">
-              {/* CONTENT BLOCKS */}
-              {blocks.map((block, bIdx) => (
-                <motion.div
-                  key={block.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.4, delay: bIdx * 0.05 }}
-                >
-                  <RenderBlock
-                    block={block}
-                    isAdmin={isAdmin}
-                    onUpdate={(updated) => updateBlock(bIdx, updated)}
-                    onDelete={() => deleteBlock(bIdx)}
-                    onMove={(dir) => moveBlock(bIdx, dir)}
-                    totalBlocks={blocks.length}
-                    blockIndex={bIdx}
-                  />
-                </motion.div>
-              ))}
-
-              {/* ADD BLOCK BUTTON */}
-              {isAdmin && (
-                <div className="mt-8 border-t border-dashed border-slate-300 dark:border-stone-700 pt-8">
-                  {!showAddBlock ? (
-                    <button
-                      onClick={() => setShowAddBlock(true)}
-                      className="w-full flex items-center justify-center gap-2 p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-stone-700 text-slate-400 dark:text-stone-500 hover:border-blue-400 hover:text-blue-500 transition-colors font-bold text-sm"
-                    >
-                      <Plus className="w-5 h-5" /> Add Content Block
-                    </button>
-                  ) : (
-                    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                      {BLOCK_TYPES.map(bt => (
-                        <button
-                          key={bt.type}
-                          onClick={() => addBlock(bt.type)}
-                          className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all hover:scale-105 ${isPro ? 'border-slate-200 hover:border-blue-400 bg-white hover:shadow-md' : 'border-stone-700 hover:border-stone-500 bg-stone-900'}`}
-                        >
-                          <bt.icon className={`w-6 h-6 ${isPro ? 'text-blue-600' : 'text-stone-300'}`} />
-                          <span className={`text-xs font-bold ${isPro ? 'text-slate-700' : 'text-stone-300'}`}>{bt.label}</span>
-                        </button>
-                      ))}
-                      <button
-                        onClick={() => setShowAddBlock(false)}
-                        className="flex flex-col items-center justify-center gap-2 p-4 rounded-xl border-2 border-dashed border-slate-300 dark:border-stone-700 text-slate-400 dark:text-stone-500 hover:bg-red-50 dark:hover:bg-red-900/10 hover:text-red-500 hover:border-red-300 transition-colors"
-                      >
-                        <span className="text-xs font-bold">Cancel</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* EMPTY STATE */}
-              {blocks.length === 0 && !isAdmin && (
-                <div className={`text-center py-16 rounded-2xl border-2 border-dashed ${isPro ? 'border-slate-200 text-slate-400' : 'border-stone-800 text-stone-600'}`}>
-                  <p className="text-lg font-medium">No detailed content yet.</p>
-                  <p className="text-sm mt-1">Check back later for more details.</p>
-                </div>
-              )}
-              </div>
-            </div>
-          </main>
+            {/* RIGHT SIDE - TOP-ALIGNED DETAIL CONTENT */}
+            <main className="lg:w-7/12 pt-8 lg:pt-0 pb-20 relative z-20">
+              {blocksSection}
+            </main>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* FLOATING ADMIN SAVE PANEL */}
       {isAdmin && (

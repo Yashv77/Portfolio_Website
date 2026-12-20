@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore'
 import { useAppMode } from '../context/ModeContext'
 import { useNavigate } from 'react-router-dom'
 import EditableText from '../components/EditableText'
+import NextCardArrow from '../components/NextCardArrow'
 
 export default function Education() {
   const { educationData, updateField, isAdmin } = useStore()
@@ -162,6 +163,9 @@ export default function Education() {
             />
           </motion.div>
         ))}
+      </div>
+      <div className="flex justify-center">
+        <NextCardArrow />
       </div>
     </div>
   )

@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore'
 import { useAppMode } from '../context/ModeContext'
 import { useNavigate } from 'react-router-dom'
 import EditableText from '../components/EditableText'
+import NextCardArrow from '../components/NextCardArrow'
 
 export default function Blog() {
   const { blogData, updateField, isAdmin } = useStore()
@@ -145,6 +146,7 @@ export default function Blog() {
                 </span>
               </div>
             </div>
+            {index < blogData.length - 1 && <NextCardArrow />}
           </motion.div>
         ))}
       </div>

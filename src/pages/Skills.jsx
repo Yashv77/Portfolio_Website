@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useAppMode } from '../context/ModeContext'
 import EditableText from '../components/EditableText'
+import NextCardArrow from '../components/NextCardArrow'
 
 export default function Skills() {
   const { skillsData, updateField, isAdmin } = useStore()
@@ -131,6 +132,9 @@ export default function Skills() {
             </div>
           ))}
         </div>
+      </div>
+      <div className="flex justify-center">
+        <NextCardArrow />
       </div>
     </motion.div>
   )

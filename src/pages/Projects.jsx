@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore'
 import { useAppMode } from '../context/ModeContext'
 import { useNavigate } from 'react-router-dom'
 import EditableText from '../components/EditableText'
+import NextCardArrow from '../components/NextCardArrow'
 
 // eslint-disable-next-line react/prop-types
 const ProjectCard = ({ project, index, storeField, data }) => {
@@ -37,13 +38,6 @@ const ProjectCard = ({ project, index, storeField, data }) => {
     updateField(storeField, updated)
   }
 
-  const scrollByStep = (dir) => {
-    const pane = document.getElementById(`content-${mode}`)
-    if (pane) {
-      pane.scrollBy({ top: dir * pane.clientHeight * 0.9, behavior: 'smooth' })
-    }
-  }
-
   return (
     <motion.div
       initial={{ opacity: 0.25, scale: 0.96 }}
@@ -52,19 +46,6 @@ const ProjectCard = ({ project, index, storeField, data }) => {
       transition={{ duration: 0.35, ease: 'easeOut' }}
       className="snap-card w-full flex flex-col justify-center py-4 sm:py-8 lg:py-10 relative items-center will-change-transform"
     >
-      {index > 0 && (
-        <button
-          type="button"
-          onClick={() => scrollByStep(-1)}
-          className="hidden lg:block mb-4 p-2 text-slate-400 hover:text-blue-500 cursor-pointer z-30 transition-colors"
-          aria-label="Previous project"
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="18 15 12 9 6 15" />
-          </svg>
-        </button>
-      )}
-
       <div
         className={`group relative w-full flex flex-col lg:flex-row items-center gap-4 sm:gap-6 lg:gap-8 p-5 sm:p-6 lg:p-8 rounded-2xl sm:rounded-3xl border transition-shadow hover:shadow-xl ${
           !isAdmin ? 'cursor-pointer' : ''
@@ -247,18 +228,7 @@ const ProjectCard = ({ project, index, storeField, data }) => {
         </div>
       </div>
 
-      {index < data.length - 1 && (
-        <button
-          type="button"
-          onClick={() => scrollByStep(1)}
-          className="hidden lg:block mt-4 p-2 text-slate-400 hover:text-blue-500 cursor-pointer z-30 transition-colors"
-          aria-label="Next project"
-        >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="6 9 12 15 18 9" />
-          </svg>
-        </button>
-      )}
+      <NextCardArrow />
     </motion.div>
   )
 }

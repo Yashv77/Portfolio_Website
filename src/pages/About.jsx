@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { useStore } from '../store/useStore'
 import { useAppMode } from '../context/ModeContext'
 import EditableText from '../components/EditableText'
+import NextCardArrow from '../components/NextCardArrow'
 
 export default function About() {
   const { aboutData, updateField } = useStore()
@@ -35,6 +36,7 @@ export default function About() {
           className="text-sm sm:text-base md:text-lg leading-relaxed whitespace-pre-wrap block"
         />
       </div>
+      <NextCardArrow />
     </motion.div>
   )
 }

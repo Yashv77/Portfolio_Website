@@ -4,6 +4,7 @@ import { useStore } from '../store/useStore'
 import { useAppMode } from '../context/ModeContext'
 import { useNavigate } from 'react-router-dom'
 import EditableText from '../components/EditableText'
+import NextCardArrow from '../components/NextCardArrow'
 
 export default function Extracurricular() {
   const { extracurricularData, updateField, isAdmin } = useStore()
@@ -188,6 +189,7 @@ export default function Extracurricular() {
                 )}
               </div>
             </div>
+            <NextCardArrow />
           </motion.div>
         ))}
       </div>

@@ -3,6 +3,7 @@ import { Plus } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useAppMode } from '../context/ModeContext'
 import EditableText from '../components/EditableText'
+import NextCardArrow from '../components/NextCardArrow'
 
 export default function Softwares() {
   const { softwaresData, updateField, isAdmin } = useStore()
@@ -66,6 +67,7 @@ export default function Softwares() {
           ))}
         </ul>
       </div>
+      <NextCardArrow />
     </motion.div>
   )
 }

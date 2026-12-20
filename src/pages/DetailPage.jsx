@@ -273,7 +273,6 @@ export default function DetailPage() {
   const store = useStore()
   const { isAdmin, updateField, mode, fetchSupabaseData, saveSupabaseData, isSaving, saveSuccess, saveError } = store
   const isPro = mode === 'professional'
-  const isBlog = type === 'blog'
   const [showAddBlock, setShowAddBlock] = useState(false)
 
   useEffect(() => {
@@ -412,83 +411,15 @@ export default function DetailPage() {
   )
 
   return (
-    <div className="bg-transparent dark:bg-transparent transition-colors duration-300 ease-in-out relative min-h-[100dvh] w-full flex justify-center">
+    <div className="bg-transparent dark:bg-transparent relative min-h-[100dvh] lg:h-dvh-screen w-full flex justify-center lg:overflow-hidden">
       {/* GPU-COMPOSITED LIQUID SILK BACKGROUND */}
       <LiquidBackground darkOpacity={isPro ? 0 : 1} />
 
-      {isBlog ? (
-        /* EDITORIAL TOP-DOWN BLOG LAYOUT */
-        <article className="w-full max-w-3xl px-5 sm:px-8 md:px-10 py-8 sm:py-14 font-sans relative z-10">
-          <button
-            onClick={() => navigate('/')}
-            className={`inline-flex items-center gap-2 font-bold text-sm mb-8 transition-colors ${
-              isPro ? 'text-slate-500 hover:text-slate-900' : 'text-stone-500 hover:text-white'
-            }`}
-          >
-            <ArrowLeft className="w-4 h-4" /> Back to Portfolio
-          </button>
-
-          <header className="pb-8 mb-8 border-b border-slate-200/80 dark:border-stone-800">
-            <div className="flex flex-wrap items-center gap-3 mb-4">
-              <span
-                className={`inline-block text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full ${
-                  isPro ? 'bg-blue-100 text-blue-700' : 'bg-stone-800 text-stone-400'
-                }`}
-              >
-                {typeLabels[type] || type}
-              </span>
-              {dateStr && (
-                <span className={`text-xs font-semibold ${isPro ? 'text-slate-500' : 'text-stone-500'}`}>
-                  {dateStr}
-                </span>
-              )}
-              {isAdmin && (
-                <span className="text-xs font-bold uppercase tracking-widest text-blue-600 bg-blue-100 px-3 py-1 rounded-full">
-                  Editing Mode
-                </span>
-              )}
-            </div>
-
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight text-slate-900 dark:text-stone-100">
-              {displayTitle}
-            </h1>
-
-            {descText && (
-              <p className="mt-4 leading-relaxed text-slate-600 dark:text-stone-400 text-base sm:text-lg whitespace-pre-line">
-                {descText}
-              </p>
-            )}
-
-            {item.tags && item.tags.length > 0 && (
-              <div className="flex flex-wrap gap-2 mt-5">
-                {item.tags.map((tag, i) => (
-                  <span
-                    key={i}
-                    className={`text-[10px] font-bold uppercase tracking-wider px-3 py-1.5 rounded-full ${
-                      isPro ? 'bg-slate-100 text-slate-600' : 'bg-stone-800/70 text-stone-400 border border-stone-700/50'
-                    }`}
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {item.coverImage && (
-              <div className="mt-6 rounded-2xl overflow-hidden shadow-lg border border-slate-200 dark:border-stone-800">
-                <img src={item.coverImage} alt={displayTitle} className="w-full max-h-[420px] object-cover" />
-              </div>
-            )}
-          </header>
-
-          <main className="pb-20">{blocksSection}</main>
-        </article>
-      ) : (
-        /* DETAIL PAGE LAYOUT FOR PROJECTS / EXPERIENCE / EDUCATION / EXTRACURRICULAR */
-        <div className="w-full max-w-screen-xl px-5 sm:px-8 font-sans md:px-12 lg:px-16 relative z-10">
-          <div className="flex flex-col lg:flex-row lg:items-start lg:gap-14 py-8 sm:py-12 lg:py-16">
-            {/* LEFT SIDE - STICKY ITEM SUMMARY */}
-            <header className="lg:sticky lg:top-16 lg:w-5/12 flex flex-col gap-2 pb-8 lg:pb-0 border-b border-slate-200/80 dark:border-stone-800 lg:border-b-0 shrink-0">
+      <div className="w-full max-w-screen-xl px-5 sm:px-8 md:px-12 lg:px-24 font-sans lg:h-full relative z-10">
+        <div className="flex flex-col lg:flex-row lg:justify-between lg:gap-12 lg:h-full">
+          {/* LEFT SIDE - TITLE COLUMN (vertically centered on desktop) */}
+          <header className="shrink-0 lg:w-1/2 lg:h-full lg:overflow-y-auto hide-scrollbar flex flex-col pt-10 pb-6 sm:pt-12 lg:py-0">
+            <div className="flex flex-col gap-2 lg:my-auto lg:py-16">
               <button
                 onClick={() => navigate('/')}
                 className={`inline-flex items-center gap-2 font-bold text-sm mb-5 w-max transition-colors ${
@@ -506,7 +437,7 @@ export default function DetailPage() {
                 {typeLabels[type] || type}
               </span>
 
-              <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight leading-tight text-slate-900 dark:text-stone-100">
+              <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-tight text-slate-900 dark:text-stone-200">
                 {displayTitle}
               </h1>
 
@@ -523,7 +454,7 @@ export default function DetailPage() {
               )}
 
               {descText && (
-                <p className="mt-4 leading-relaxed text-slate-600 dark:text-stone-400 text-sm sm:text-base whitespace-pre-line">
+                <p className="mt-4 max-w-md leading-relaxed text-slate-600 dark:text-stone-500 text-sm whitespace-pre-line">
                   {descText}
                 </p>
               )}
@@ -548,15 +479,24 @@ export default function DetailPage() {
                   Editing Mode
                 </span>
               )}
-            </header>
+            </div>
+          </header>
 
-            {/* RIGHT SIDE - TOP-ALIGNED DETAIL CONTENT */}
-            <main className="lg:w-7/12 pt-8 lg:pt-0 pb-20 relative z-20">
-              {blocksSection}
-            </main>
-          </div>
+          {/* RIGHT SIDE - CONTENT COLUMN (scrolls independently on desktop) */}
+          <main className="lg:w-1/2 lg:h-full lg:overflow-y-auto overflow-x-hidden hide-scrollbar relative z-20">
+            <div className="min-h-full flex flex-col py-4 pb-20 lg:py-16 px-1 sm:px-2">
+              <div className="my-auto w-full">
+                {item.coverImage && (
+                  <div className="mb-8 rounded-2xl overflow-hidden shadow-lg border border-slate-200 dark:border-stone-800">
+                    <img src={item.coverImage} alt={displayTitle} className="w-full max-h-[420px] object-cover" />
+                  </div>
+                )}
+                {blocksSection}
+              </div>
+            </div>
+          </main>
         </div>
-      )}
+      </div>
 
       {/* FLOATING ADMIN SAVE PANEL */}
       {isAdmin && (

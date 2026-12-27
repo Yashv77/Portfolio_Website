@@ -39,6 +39,7 @@ import {
   createSlidingRateLimiter,
 } from './auth.js';
 import { buildOpenApiSpec } from './openapi.js';
+import { createMcqRouter } from './mcq.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 5050);
@@ -643,6 +644,11 @@ app.post('/api/assets/upload', writeLimiter, requireWriteAuth, upload.single('fi
     next(err);
   }
 });
+
+// ---------------------------------------------------------------------------
+// 7. Hosted Mini-App Proxy Routes (Realtime MCQ Solver at /mcq-solver/)
+// ---------------------------------------------------------------------------
+app.use('/api/mcq', createMcqRouter());
 
 // ---------------------------------------------------------------------------
 // Global Error Handler

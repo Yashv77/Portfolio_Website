@@ -7,8 +7,12 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import dns from 'node:dns/promises';
+import dnsSync from 'node:dns';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
+
+// Force IPv4-first resolution so outbound calls to IP-whitelisted APIs (like Kie.ai) always use 51.79.240.87
+dnsSync.setDefaultResultOrder('ipv4first');
 
 import {
   UPLOADS_DIR,
@@ -101,7 +105,7 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '4mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 // Serve uploaded files as fallback (Nginx also serves /uploads/ zero-copy on yashv.space)
 app.use(

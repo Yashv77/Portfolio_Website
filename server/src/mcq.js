@@ -175,8 +175,9 @@ Respond ONLY with a valid JSON object matching this EXACT schema:
 {
   "kind": "mcq" | "non_mcq" | "passage_only" | "not_a_question",
   "detectedQuestion": "Cleanly reconstructed question text (fix obvious OCR typos; include options A/B/C/D on separate lines if MCQ). Empty string if not_a_question.",
+  "questionVerbatimLines": ["Array of the exact verbatim text lines from the camera that make up the active question stem (not the options), so our AR overlay can frame the whole question block"],
   "optionLetter": "If kind is 'mcq', the single winning letter/number like 'A', 'B', 'C', 'D', '1', '2'. Otherwise ''.",
-  "optionMatch": "If kind is 'mcq', the EXACT text of the correct option as written on screen (without extra commentary) so our AR camera overlay can match and box it on screen. Otherwise ''.",
+  "optionMatch": "If kind is 'mcq', the COMPLETE verbatim text of the winning option across ALL its wrapped lines as written on screen (include every word of that option so our AR overlay covers the ENTIRE option text). Otherwise ''.",
   "shortAnswer": "The direct, crystal-clear answer to display immediately (e.g. 'B) Romanticism' for MCQ, or '14.5 m/s' / 'Mitochondria' / 'O(n log n)' / concise direct answer for non_mcq). Empty if passage_only or not_a_question.",
   "explanation": "1-2 concise sentences explaining WHY or showing the key formula/step so the user trusts the answer.",
   "extractedContext": "IMPORTANT: If the current view contains a reading comprehension passage, shared case-study paragraph, reference table, or multi-question problem stem that subsequent questions might refer to, extract that passage/data cleanly here. Otherwise ''.",
@@ -395,14 +396,14 @@ async function callKieJson({ systemPrompt, userPrompt, model, base64Image }) {
   }
 }
 
-async function runOcrSpace(apiKey, base64Image, engine = '2') {
+async function runOcrSpace(apiKey, base64Image, engine = '2', scale = 'false') {
   const formData = new FormData();
   formData.append('base64Image', base64Image);
   formData.append('language', 'eng');
   formData.append('isOverlayRequired', 'true');
   formData.append('OCREngine', engine);
-  formData.append('scale', 'true');
-  formData.append('detectOrientation', 'true');
+  formData.append('scale', scale);
+  formData.append('detectOrientation', 'false');
   formData.append('isTable', 'false');
 
   const upstream = await fetch('https://api.ocr.space/parse/image', {
@@ -464,12 +465,14 @@ export function createMcqRouter() {
         return res.status(400).json({ error: 'base64Image (data:image/... URL) is required.' });
       }
 
-      let result = await runOcrSpace(apiKey, base64Image, '2');
+      // Client already captures at 1100-1440px HD; scale='false' preserves exact 1:1 pixel coordinates!
+      let scaledByEngine = false;
+      let result = await runOcrSpace(apiKey, base64Image, '2', 'false');
       if ((result.OCRExitCode !== 1 || !result.ParsedResults?.[0]?.ParsedText?.trim()) && !result.IsErroredOnProcessing) {
-        // Fallback to Engine 1 if Engine 2 missed clean print text
-        const fallback = await runOcrSpace(apiKey, base64Image, '1').catch(() => null);
+        const fallback = await runOcrSpace(apiKey, base64Image, '2', 'true').catch(() => null);
         if (fallback?.ParsedResults?.[0]?.ParsedText?.trim()) {
           result = fallback;
+          scaledByEngine = true;
         }
       }
 
@@ -504,7 +507,7 @@ export function createMcqRouter() {
         };
       });
 
-      res.json({ text, lines, maxRight, maxBottom });
+      res.json({ text, lines, maxRight, maxBottom, scaledByEngine });
     } catch (err) {
       next(err);
     }
@@ -630,6 +633,9 @@ export function createMcqRouter() {
       res.json({
         kind,
         detectedQuestion: String(finalParsed?.detectedQuestion || '').trim(),
+        questionVerbatimLines: Array.isArray(finalParsed?.questionVerbatimLines)
+          ? finalParsed.questionVerbatimLines.map((s) => String(s || '').trim()).filter(Boolean)
+          : [],
         optionLetter: String(finalParsed?.optionLetter || '').trim(),
         optionMatch: String(finalParsed?.optionMatch || '').trim(),
         shortAnswer: String(finalParsed?.shortAnswer || '').trim(),

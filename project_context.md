@@ -269,3 +269,15 @@ Use the all content that is already there on the website and implement the chang
 - **Change Summary**:
   - **Native C++ Tesseract 5 LSTM inside `portfolio-backend` (`server/Dockerfile`, `server/src/mcq.js`)**: Installed `tesseract-ocr` and `tesseract-ocr-data-eng` in the `node:20-alpine` container (`OMP_THREAD_LIMIT=1`, `0 MB` idle RAM) and made `runLocalTesseractOcr` (`--oem 1 --psm 6 tsv`) the primary unlimited local OCR engine (~0.35s per cropped frame, exact 1:1 TSV word/line pixel coordinates, zero external rate limits). Demoted `OCR.space` to an optional low-confidence boost wrapped in a 4-minute `429` circuit-breaker that silently falls back to local Tesseract so `HTTP 429` can never surface or interrupt scanning again.
   - **Adaptive Contrast & Dark-Mode Auto-Inversion (`Realtime_MCQ_Solver_Webpage/src/App.tsx`)**: Added percentile histogram stretching (`[p5..p95] -> [0..255]`) and automatic dark-background inversion (`median < 118`) on the client OCR capture canvas so dark-mode monitors and unevenly lit pages convert cleanly to sharp dark-text-on-white for Tesseract 5 LSTM, plus a 3s transient error backoff guard.
+
+
+### Fixed `/mcq-solver/` AR Tracking Boxes: Competitive Line Assignment, Safe RoundRect & Reticle Alignment (December 28, 2026)
+- **Prompt**: "The question and answer tracking box thing is still not working properly. If you can fix it please fix it or just let it be like it was earlier."
+- **Change Summary**:
+  - Updated `C:\Users\yashv\Documents\Projects\Realtime_MCQ_Solver_Webpage\src\App.tsx` (no backend changes):
+    - Replaced `ctx.roundRect(...)` with a compatible `rrect` (`moveTo`/`arcTo`) helper for Safari/WebView safety.
+    - Removed `estimateNormalizedShift` and `shiftNormX`/`shiftNormY` drift tracking; now hides AR boxes during camera motion (`drawOverlay(null)`) and triggers text changes directly on `8×6` tile edge/gray MAD and global MAD deltas.
+    - Split horizontally merged Tesseract lines in `enrichOcrLines` when word gap exceeds `2.2×` median word height so side-by-side options separate cleanly.
+    - Replaced `findFullOptionBox` and `findFullQuestionBox` with competitive line assignment (`STOPWORDS`, `contentTokens`, `parseOptions`, `computeOverlayBoxes`) requiring `bestScore >= 0.45` and `>= 0.10` margin over the runner-up; stored `detectedQuestion` on `CachedOverlay` and removed stale `questionText` from `executePipeline`.
+    - Aligned the Focus ROI reticle with the letterboxed `<video>` rect via `videoBox` state (`loadedmetadata` + `resize` listeners), and updated the `Snap` button to pass the current `FrameFingerprint` into `executePipeline(true, fp)`.
+  - Rebuilt (`npm run build` clean) and deployed `dist/` live to `https://yashv.space/mcq-solver/`.

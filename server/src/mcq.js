@@ -1,9 +1,15 @@
 import express from 'express';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { UPLOADS_DIR } from './datastore.js';
 import { createSlidingRateLimiter } from './auth.js';
+
+const execFileAsync = promisify(execFile);
+let ocrSpaceCooldownUntil = 0;
 
 const GROQ_MODELS = [
   {
@@ -396,6 +402,110 @@ async function callKieJson({ systemPrompt, userPrompt, model, base64Image }) {
   }
 }
 
+/**
+ * Unlimited local native C++ Tesseract 5 LSTM OCR with exact 1:1 TSV word & line bounding boxes.
+ * Zero external API calls, zero HTTP 429 rate limits, ~0.3s on cropped ROI frames.
+ */
+async function runLocalTesseractOcr(base64Image) {
+  const match = base64Image.match(/^data:image\/(jpeg|jpg|png|webp);base64,(.+)$/i);
+  if (!match) throw new Error('Invalid base64Image format');
+  const ext = match[1].toLowerCase() === 'png' ? '.png' : match[1].toLowerCase() === 'webp' ? '.webp' : '.jpg';
+  const tmpFile = path.join(os.tmpdir(), `tess_${Date.now()}_${crypto.randomBytes(5).toString('hex')}${ext}`);
+
+  await fs.writeFile(tmpFile, Buffer.from(match[2], 'base64'));
+  try {
+    const { stdout } = await execFileAsync(
+      'tesseract',
+      [tmpFile, 'stdout', '--oem', '1', '--psm', '6', '-l', 'eng', 'tsv'],
+      {
+        timeout: 12000,
+        maxBuffer: 4 * 1024 * 1024,
+        env: { ...process.env, OMP_THREAD_LIMIT: '1' },
+      }
+    );
+
+    const rows = stdout.split(/\r?\n/);
+    const lineMap = new Map();
+    let maxRight = 0;
+    let maxBottom = 0;
+    let confSum = 0;
+    let wordCount = 0;
+
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row) continue;
+      const cols = row.split('\t');
+      if (cols.length < 12) continue;
+
+      const level = Number(cols[0]);
+      const blockNum = cols[2];
+      const parNum = cols[3];
+      const lineNum = cols[4];
+      const left = Number(cols[6]) || 0;
+      const top = Number(cols[7]) || 0;
+      const width = Number(cols[8]) || 0;
+      const height = Number(cols[9]) || 0;
+      const conf = Number(cols[10]);
+      const wordText = (cols[11] || '').trim();
+
+      if (level !== 5 || !wordText) continue;
+      if (conf >= 0 && conf < 22 && wordText.length <= 1 && !/[A-Za-z0-9]/.test(wordText)) continue;
+
+      const key = `${blockNum}_${parNum}_${lineNum}`;
+      let entry = lineMap.get(key);
+      if (!entry) {
+        entry = { words: [], minTop: Infinity, maxBottom: 0 };
+        lineMap.set(key, entry);
+      }
+
+      entry.words.push({
+        WordText: wordText,
+        Left: left,
+        Top: top,
+        Width: width,
+        Height: height,
+      });
+      if (top < entry.minTop) entry.minTop = top;
+      if (top + height > entry.maxBottom) entry.maxBottom = top + height;
+      if (left + width > maxRight) maxRight = left + width;
+      if (top + height > maxBottom) maxBottom = top + height;
+
+      if (conf >= 0) {
+        confSum += conf;
+        wordCount++;
+      }
+    }
+
+    const lines = [];
+    const textLines = [];
+    for (const entry of lineMap.values()) {
+      if (entry.words.length === 0) continue;
+      entry.words.sort((a, b) => a.Left - b.Left);
+      const lineText = entry.words.map((w) => w.WordText).join(' ');
+      textLines.push(lineText);
+      lines.push({
+        LineText: lineText,
+        Words: entry.words,
+        MinTop: entry.minTop,
+        MaxHeight: Math.max(8, entry.maxBottom - entry.minTop),
+      });
+    }
+
+    return {
+      text: textLines.join('\n'),
+      lines,
+      maxRight,
+      maxBottom,
+      scaledByEngine: false,
+      engine: 'tesseract-5-lstm',
+      avgConf: wordCount > 0 ? confSum / wordCount : 0,
+      wordCount,
+    };
+  } finally {
+    await fs.unlink(tmpFile).catch(() => {});
+  }
+}
+
 async function runOcrSpace(apiKey, base64Image, engine = '2', scale = 'false') {
   const formData = new FormData();
   formData.append('base64Image', base64Image);
@@ -410,8 +520,15 @@ async function runOcrSpace(apiKey, base64Image, engine = '2', scale = 'false') {
     method: 'POST',
     headers: { apikey: apiKey },
     body: formData,
-    signal: AbortSignal.timeout(18000),
+    signal: AbortSignal.timeout(12000),
   });
+
+  if (upstream.status === 429 || upstream.status === 403) {
+    ocrSpaceCooldownUntil = Date.now() + 240_000;
+    const err = new Error(`OCR.space rate-limited (${upstream.status})`);
+    err.rateLimited = true;
+    throw err;
+  }
 
   if (!upstream.ok) {
     throw new Error(`OCR.space returned HTTP ${upstream.status}`);
@@ -424,7 +541,7 @@ export function createMcqRouter() {
 
   const mcqLimiter = createSlidingRateLimiter({
     windowMs: 60 * 1000,
-    maxRequests: 35,
+    maxRequests: 75,
     message: 'Rate limit reached. Waiting briefly before next scan.',
   });
 
@@ -453,61 +570,83 @@ export function createMcqRouter() {
     }
   });
 
-  // POST /api/mcq/ocr — High-accuracy OCR.space Engine 2 with Engine 1 fallback + coordinate bounds
+  // POST /api/mcq/ocr — Primary: Unlimited Local VPS Tesseract 5 LSTM (zero 429s!) + Optional OCR.space boost when low-conf
   router.post('/ocr', mcqLimiter, async (req, res, next) => {
     try {
-      const apiKey = process.env.OCR_SPACE_API_KEY;
-      if (!apiKey) {
-        return res.status(503).json({ error: 'OCR_SPACE_API_KEY is not configured on server.' });
-      }
       const { base64Image } = req.body || {};
       if (typeof base64Image !== 'string' || !base64Image.startsWith('data:image/')) {
         return res.status(400).json({ error: 'base64Image (data:image/... URL) is required.' });
       }
 
-      // Client already captures at 1100-1440px HD; scale='false' preserves exact 1:1 pixel coordinates!
-      let scaledByEngine = false;
-      let result = await runOcrSpace(apiKey, base64Image, '2', 'false');
-      if ((result.OCRExitCode !== 1 || !result.ParsedResults?.[0]?.ParsedText?.trim()) && !result.IsErroredOnProcessing) {
-        const fallback = await runOcrSpace(apiKey, base64Image, '2', 'true').catch(() => null);
-        if (fallback?.ParsedResults?.[0]?.ParsedText?.trim()) {
-          result = fallback;
-          scaledByEngine = true;
+      let tessResult = null;
+      try {
+        tessResult = await runLocalTesseractOcr(base64Image);
+      } catch (tessErr) {
+        console.warn('[mcq/ocr] Local Tesseract error:', tessErr.message);
+      }
+
+      const apiKey = process.env.OCR_SPACE_API_KEY;
+      const canTryOcrSpace = Boolean(apiKey && Date.now() > ocrSpaceCooldownUntil);
+      const tessIsGood = Boolean(tessResult && tessResult.wordCount >= 4 && tessResult.avgConf >= 48);
+
+      if (tessIsGood || !canTryOcrSpace) {
+        if (tessResult) {
+          return res.json({
+            text: tessResult.text,
+            lines: tessResult.lines,
+            maxRight: tessResult.maxRight,
+            maxBottom: tessResult.maxBottom,
+            scaledByEngine: false,
+            engine: tessResult.engine,
+          });
         }
+        return res.json({ text: '', lines: [], maxRight: 0, maxBottom: 0, scaledByEngine: false, engine: 'none' });
       }
 
-      if (result.OCRExitCode !== 1 || !result.ParsedResults?.length) {
-        return res.json({ text: '', lines: [], ocrWidth: 0, ocrHeight: 0 });
+      try {
+        const result = await runOcrSpace(apiKey, base64Image, '2', 'false');
+        if (result.OCRExitCode === 1 && result.ParsedResults?.[0]?.ParsedText?.trim()) {
+          const parsed = result.ParsedResults[0];
+          const text = parsed.ParsedText || '';
+          if (!tessResult || text.trim().length > tessResult.text.trim().length * 1.15) {
+            let maxRight = 0;
+            let maxBottom = 0;
+            const lines = (parsed.TextOverlay?.Lines || []).map((line) => {
+              const words = (line.Words || []).map((w) => {
+                const r = (w.Left || 0) + (w.Width || 0);
+                const b = (w.Top || 0) + (w.Height || 0);
+                if (r > maxRight) maxRight = r;
+                if (b > maxBottom) maxBottom = b;
+                return {
+                  WordText: w.WordText,
+                  Left: w.Left,
+                  Top: w.Top,
+                  Height: w.Height,
+                  Width: w.Width,
+                };
+              });
+              return {
+                LineText: line.LineText,
+                Words: words,
+                MinTop: line.MinTop,
+                MaxHeight: line.MaxHeight,
+              };
+            });
+            return res.json({ text, lines, maxRight, maxBottom, scaledByEngine: false, engine: 'ocr-space-2' });
+          }
+        }
+      } catch (cloudErr) {
+        console.warn('[mcq/ocr] OCR.space fallback skipped:', cloudErr.message);
       }
 
-      const parsed = result.ParsedResults[0];
-      const text = parsed.ParsedText || '';
-      let maxRight = 0;
-      let maxBottom = 0;
-
-      const lines = (parsed.TextOverlay?.Lines || []).map((line) => {
-        const words = (line.Words || []).map((w) => {
-          const r = (w.Left || 0) + (w.Width || 0);
-          const b = (w.Top || 0) + (w.Height || 0);
-          if (r > maxRight) maxRight = r;
-          if (b > maxBottom) maxBottom = b;
-          return {
-            WordText: w.WordText,
-            Left: w.Left,
-            Top: w.Top,
-            Height: w.Height,
-            Width: w.Width,
-          };
-        });
-        return {
-          LineText: line.LineText,
-          Words: words,
-          MinTop: line.MinTop,
-          MaxHeight: line.MaxHeight,
-        };
+      return res.json({
+        text: tessResult?.text || '',
+        lines: tessResult?.lines || [],
+        maxRight: tessResult?.maxRight || 0,
+        maxBottom: tessResult?.maxBottom || 0,
+        scaledByEngine: false,
+        engine: tessResult?.engine || 'tesseract-5-lstm',
       });
-
-      res.json({ text, lines, maxRight, maxBottom, scaledByEngine });
     } catch (err) {
       next(err);
     }

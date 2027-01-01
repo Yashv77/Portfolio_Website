@@ -652,7 +652,7 @@ app.post('/api/assets/upload', writeLimiter, requireWriteAuth, upload.single('fi
 // ---------------------------------------------------------------------------
 // 7. Hosted Mini-App Proxy Routes (Realtime MCQ Solver at /mcq-solver/)
 // ---------------------------------------------------------------------------
-app.use('/api/mcq', createMcqRouter());
+app.use('/api/mcq', requireWriteAuth, createMcqRouter());
 
 // ---------------------------------------------------------------------------
 // Global Error Handler

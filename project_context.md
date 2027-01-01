@@ -281,3 +281,11 @@ Use the all content that is already there on the website and implement the chang
     - Replaced `findFullOptionBox` and `findFullQuestionBox` with competitive line assignment (`STOPWORDS`, `contentTokens`, `parseOptions`, `computeOverlayBoxes`) requiring `bestScore >= 0.45` and `>= 0.10` margin over the runner-up; stored `detectedQuestion` on `CachedOverlay` and removed stale `questionText` from `executePipeline`.
     - Aligned the Focus ROI reticle with the letterboxed `<video>` rect via `videoBox` state (`loadedmetadata` + `resize` listeners), and updated the `Snap` button to pass the current `FrameFingerprint` into `executePipeline(true, fp)`.
   - Rebuilt (`npm run build` clean) and deployed `dist/` live to `https://yashv.space/mcq-solver/`.
+
+
+### Password Protection Added to `/mcq-solver/` & `/api/mcq/*` (January 2, 2027)
+- **Prompt**: User asked how `Realtime_MCQ_Solver_Webpage` is integrated with `yashv.space`, whether we can publish a blog post linking to it, how the LLM/chatbot portfolio updater works (MCP vs API vs JSON paste), and requested adding email + password protection to the MCQ Solver so others cannot spend API credits.
+- **Change Summary**:
+  - **Server-side auth (`server/src/index.js`)**: Changed `app.use('/api/mcq', createMcqRouter())` to `app.use('/api/mcq', requireWriteAuth, createMcqRouter())`, gating `/api/mcq/kie-status`, `/api/mcq/ocr`, and `/api/mcq/solve` behind the existing `scrypt` + HMAC-SHA256 admin session cookie (`yp_admin_session`), `Authorization: Bearer <token>`, or `PORTFOLIO_LLM_API_KEY`. Reuses the existing `yashv.space/signin` credentials (`yashvardhan7749@gmail.com`) and existing Nginx (`5r/m`) + Express (`12 req/15m`) brute-force rate limiters.
+  - **VPS deploy & live API check**: Uploaded `server/src/index.js`, rebuilt/restarted `portfolio-backend` via Docker Compose, and confirmed unauthenticated requests to `/api/mcq/kie-status`, `/api/mcq/ocr`, and `/api/mcq/solve` all return HTTP `401`.
+  - **MCQ Solver frontend (`Realtime_MCQ_Solver_Webpage`)**: Added `src/utils/auth.ts`, `src/components/LoginGate.tsx`, updated `vite.config.ts` (`/api` dev proxy), and wrapped `src/App.tsx` with session verification, `401` expiry redirect, `Sign Out` button, and camera deferral until authenticated. Deployed `dist/` live to `https://yashv.space/mcq-solver/`.
